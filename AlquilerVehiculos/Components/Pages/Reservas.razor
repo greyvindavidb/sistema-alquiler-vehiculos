@@ -578,6 +578,17 @@
     private bool consultaRealizada;
     private string mensajeDisponibilidad = "";
 
+    // Variables de la pestaña de disponibilidad.
+    private bool MostrarDisponibilidad;
+
+    private int idCategoriaConsulta;
+    private DateTime fechaInicioConsulta = DateTime.Today;
+    private DateTime fechaFinConsulta = DateTime.Today.AddDays(1);
+
+    private List<Vehiculo> vehiculosConsulta = new();
+    private bool consultaRealizada;
+    private string mensajeDisponibilidad = "";
+
     protected override async Task OnInitializedAsync()
     {
         try
