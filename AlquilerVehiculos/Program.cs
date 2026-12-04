@@ -170,6 +170,15 @@ app.MapPost("/auth/login", async (
     await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,
         new ClaimsPrincipal(new ClaimsIdentity(claims,
             CookieAuthenticationDefaults.AuthenticationScheme)));
+    db.Auditoria.Add(new Auditoria
+    {
+        IdUsuario = usuario.IdUsuario,
+        Accion = "LOGIN",
+        TablaAfectada = "usuario",
+        IdRegistro = usuario.IdUsuario.ToString(),
+        Descripcion = "Inicio de sesión"
+    });
+    await db.SaveChangesAsync();
 
     var destino = retorno.StartsWith('/') && !retorno.StartsWith("//") &&
                   !retorno.StartsWith("/\\") ? retorno : "/";

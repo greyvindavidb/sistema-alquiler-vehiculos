@@ -3,8 +3,10 @@
 
 @using Microsoft.EntityFrameworkCore
 @using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Authorization
 @using System.ComponentModel.DataAnnotations
 @using System.Globalization
+@using System.Security.Claims
 @using System.Text
 @using AlquilerVehiculos.Models
 @using AlquilerVehiculos.Data
@@ -73,10 +75,10 @@
                         No hay contratos abiertos pendientes de entrega.
                     </div>
                 }
-                else if (Sucursales.Count == 0 || Usuarios.Count == 0)
+                else if (Sucursales.Count == 0 || !UsuarioActualActivo)
                 {
                     <div class="alert alert-warning mb-0">
-                        Debe existir al menos una sucursal activa y un usuario activo.
+                        Debe existir al menos una sucursal activa y el usuario de la sesión debe estar activo.
                     </div>
                 }
                 else
@@ -122,16 +124,7 @@
 
                             <div class="col-md-6">
                                 <label class="form-label fw-semibold">Usuario responsable</label>
-                                <InputSelect @bind-Value="Formulario.IdUsuario"
-                                             class="form-select">
-                                    <option value="0">Seleccione un responsable</option>
-                                    @foreach (var usuario in Usuarios)
-                                    {
-                                        <option value="@usuario.IdUsuario">
-                                            @usuario.NombreCompleto
-                                        </option>
-                                    }
-                                </InputSelect>
+                                <input class="form-control" value="@NombreUsuarioActual" readonly />
                                 <ValidationMessage For="@(() => Formulario.IdUsuario)" />
                             </div>
 
@@ -216,10 +209,10 @@
                         No hay contratos pendientes de devolución.
                     </div>
                 }
-                else if (Sucursales.Count == 0 || Usuarios.Count == 0)
+                else if (Sucursales.Count == 0 || !UsuarioActualActivo)
                 {
                     <div class="alert alert-warning mb-0">
-                        Debe existir al menos una sucursal activa y un usuario activo.
+                        Debe existir al menos una sucursal activa y el usuario de la sesión debe estar activo.
                     </div>
                 }
                 else
@@ -276,16 +269,7 @@
 
                             <div class="col-md-6">
                                 <label class="form-label fw-semibold">Usuario responsable</label>
-                                <InputSelect @bind-Value="FormularioDevolucionDatos.IdUsuario"
-                                             class="form-select">
-                                    <option value="0">Seleccione un responsable</option>
-                                    @foreach (var usuario in Usuarios)
-                                    {
-                                        <option value="@usuario.IdUsuario">
-                                            @usuario.NombreCompleto
-                                        </option>
-                                    }
-                                </InputSelect>
+                                <input class="form-control" value="@NombreUsuarioActual" readonly />
                                 <ValidationMessage For="@(() => FormularioDevolucionDatos.IdUsuario)" />
                             </div>
 
@@ -504,6 +488,8 @@
 </div>
 
 @code {
+    [CascadingParameter] private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
+
     private List<Contrato> ContratosPendientes = new();
     private List<Contrato> ContratosParaDevolver = new();
     private List<Sucursal> Sucursales = new();
@@ -515,9 +501,18 @@
 
     private string? MensajeExito;
     private string? MensajeError;
+    private int? IdUsuarioActual;
 
     private FormularioEntrega Formulario = new();
     private FormularioDevolucion FormularioDevolucionDatos = new();
+
+    private bool UsuarioActualActivo =>
+        IdUsuarioActual.HasValue &&
+        Usuarios.Any(usuario => usuario.IdUsuario == IdUsuarioActual.Value);
+
+    private string NombreUsuarioActual =>
+        Usuarios.FirstOrDefault(usuario => usuario.IdUsuario == IdUsuarioActual)?.NombreCompleto
+        ?? "Usuario no disponible";
 
     private Contrato? ContratoDevolucionSeleccionado =>
         ContratosParaDevolver.FirstOrDefault(c =>
@@ -551,6 +546,23 @@
     {
         try
         {
+            if (AuthenticationStateTask is null)
+            {
+                MensajeError = "No se pudo obtener la sesión del usuario.";
+                return;
+            }
+
+            var usuario = (await AuthenticationStateTask).User;
+            if (usuario.Identity?.IsAuthenticated != true ||
+                !int.TryParse(usuario.FindFirstValue(ClaimTypes.NameIdentifier), out var idUsuario))
+            {
+                MensajeError = "No se pudo identificar al usuario de la sesión.";
+                return;
+            }
+
+            IdUsuarioActual = idUsuario;
+            Formulario.IdUsuario = idUsuario;
+            FormularioDevolucionDatos.IdUsuario = idUsuario;
             await CargarDatos();
         }
         catch (Exception ex)
@@ -629,6 +641,14 @@
 
         try
         {
+            if (!IdUsuarioActual.HasValue)
+            {
+                MensajeError = "No se pudo identificar al usuario de la sesión.";
+                return;
+            }
+
+            Formulario.IdUsuario = IdUsuarioActual.Value;
+
             await using var db = await DbFactory.CreateDbContextAsync();
 
             var contrato = await db.Contrato
@@ -682,11 +702,11 @@
             }
 
             bool usuarioValido = await db.Usuario.AnyAsync(u =>
-                u.IdUsuario == Formulario.IdUsuario && u.Activo);
+                u.IdUsuario == IdUsuarioActual.Value && u.Activo);
 
             if (!usuarioValido)
             {
-                MensajeError = "El usuario seleccionado no está activo.";
+                MensajeError = "El usuario de la sesión no está activo.";
                 return;
             }
 
@@ -709,7 +729,10 @@
 
             MensajeExito = "La entrega del vehículo se registró correctamente.";
 
-            Formulario = new FormularioEntrega();
+            Formulario = new FormularioEntrega
+            {
+                IdUsuario = IdUsuarioActual.Value
+            };
 
             await CargarDatos();
         }
@@ -739,6 +762,14 @@
 
         try
         {
+            if (!IdUsuarioActual.HasValue)
+            {
+                MensajeError = "No se pudo identificar al usuario de la sesión.";
+                return;
+            }
+
+            FormularioDevolucionDatos.IdUsuario = IdUsuarioActual.Value;
+
             await using var db = await DbFactory.CreateDbContextAsync();
 
             var contrato = await db.Contrato
@@ -803,11 +834,11 @@
             }
 
             bool usuarioValido = await db.Usuario.AnyAsync(u =>
-                u.IdUsuario == FormularioDevolucionDatos.IdUsuario && u.Activo);
+                u.IdUsuario == IdUsuarioActual.Value && u.Activo);
 
             if (!usuarioValido)
             {
-                MensajeError = "El usuario seleccionado no está activo.";
+                MensajeError = "El usuario de la sesión no está activo.";
                 return;
             }
 
@@ -941,7 +972,10 @@
                 ? $"Devolución registrada correctamente. Se generó una multa por retraso de {multa.ToString("C2")}."
                 : "La devolución del vehículo se registró correctamente.";
 
-            FormularioDevolucionDatos = new FormularioDevolucion();
+            FormularioDevolucionDatos = new FormularioDevolucion
+            {
+                IdUsuario = IdUsuarioActual.Value
+            };
 
             await CargarDatos();
         }

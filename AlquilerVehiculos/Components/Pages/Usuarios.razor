@@ -73,8 +73,12 @@
                         </div>
                         <div class="col-12 col-md-6">
                             <label class="form-label fw-semibold" for="claveUsuario">@(editandoId.HasValue ? "Nueva contraseña (opcional)" : "Contraseña")</label>
-                            <InputText id="claveUsuario" type="password" class="form-control" autocomplete="new-password" @bind-Value="formulario.Contrasena" />
+                            <InputText id="claveUsuario" type="@(mostrarContrasena ? "text" : "password")" class="form-control" autocomplete="new-password" @bind-Value="formulario.Contrasena" />
                             <span class="form-text">Mínimo 12 caracteres si estableces una contraseña.</span>
+                            <div class="form-check mt-2">
+                                <InputCheckbox id="mostrarContrasena" class="form-check-input" @bind-Value="mostrarContrasena" />
+                                <label class="form-check-label" for="mostrarContrasena">Mostrar contraseña</label>
+                            </div>
                         </div>
                         <div class="col-12">
                             <div class="form-check">
@@ -85,7 +89,7 @@
                     </div>
                     <div class="mt-4 d-flex gap-2">
                         <button class="btn btn-primary px-4" type="submit" disabled="@guardando">
-                            <i class="bi bi-floppy me-2"></i>@(guardando ? "Guardando..." : "Guardar usuario")
+                            <i class="bi bi-floppy me-2"></i>@(guardando ? "Guardando..." : editandoId.HasValue ? "Guardar cambios" : "Guardar usuario")
                         </button>
                         <button class="btn btn-outline-secondary" type="button" @onclick="Cancelar" disabled="@guardando">Cancelar</button>
                     </div>
@@ -184,6 +188,7 @@
     private bool mostrarFormulario;
     private bool cargando = true;
     private bool guardando;
+    private bool mostrarContrasena;
     private string mensaje = "";
     private string error = "";
     private string busqueda = "";
@@ -224,6 +229,7 @@
         mensaje = ""; error = "";
         editandoId = null;
         formulario = new FormularioUsuario { Activo = true };
+        mostrarContrasena = false;
         mostrarFormulario = true;
         usuarioPorCambiar = null;
     }
@@ -242,6 +248,7 @@
             Activo = u.Activo,
             Contrasena = ""
         };
+        mostrarContrasena = false;
         mostrarFormulario = true;
         usuarioPorCambiar = null;
     }
@@ -251,6 +258,7 @@
         mostrarFormulario = false;
         editandoId = null;
         formulario = new();
+        mostrarContrasena = false;
         error = "";
     }
 
@@ -315,6 +323,7 @@
 
             await db.SaveChangesAsync();
             formulario = new();
+            mostrarContrasena = false;
             mostrarFormulario = false;
             editandoId = null;
             mensaje = "Usuario guardado correctamente.";

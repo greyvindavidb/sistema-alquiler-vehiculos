@@ -24,33 +24,63 @@
             <NavLink class="nav-link" href="categorias"><i class="bi bi-tags-fill"></i><span>Categorías</span></NavLink>
         </div>
         <div class="nav-item">
+            <NavLink class="nav-link" href="tarifas"><i class="bi bi-currency-dollar"></i><span>Tarifas</span></NavLink>
+        </div>
+        <div class="nav-item">
             <NavLink class="nav-link" href="vehiculos"><i class="bi bi-car-front-fill"></i><span>Vehículos</span></NavLink>
         </div>
         <div class="nav-item">
             <NavLink class="nav-link" href="sucursales"><i class="bi bi-geo-alt-fill"></i><span>Sucursales</span></NavLink>
         </div>
-
         <AuthorizeView Roles="Administrador">
-       <div class="nav-item">
-           <NavLink class="nav-link" href="usuarios"><i class="bi bi-person-gear"></i><span>Usuarios</span></NavLink>
-       </div>
-       </AuthorizeView>
+            <div class="nav-item">
+                <NavLink class="nav-link" href="usuarios"><i class="bi bi-person-gear"></i><span>Usuarios</span></NavLink>
+            </div>
+        </AuthorizeView>
 
         <div class="nav-section">OPERACIONES</div>
         <div class="nav-item">
             <NavLink class="nav-link" href="reservas"><i class="bi bi-calendar-plus-fill"></i><span>Reservas</span></NavLink>
         </div>
-       
+        <div class="nav-item">
+            <NavLink class="nav-link" href="contratos"><i class="bi bi-file-earmark-text-fill"></i><span>Contratos</span></NavLink>
+        </div>
+        <div class="nav-item">
+            <NavLink class="nav-link" href="entrega-devolucion"><i class="bi bi-arrow-left-right"></i><span>Entrega y devolución</span></NavLink>
+        </div>
         <div class="nav-item">
             <NavLink class="nav-link" href="mantenimientos"><i class="bi bi-tools"></i><span>Mantenimientos</span></NavLink>
         </div>
-        <div class="nav-item px-3">
-        <NavLink class="nav-link" href="cargos"><i class="bi bi-receipt-cutoff me-2"></i>Cargos adicionales</NavLink>
+
+        <div class="nav-section">FINANZAS</div>
+        <div class="nav-item">
+            <NavLink class="nav-link" href="pagos"><i class="bi bi-cash-stack"></i><span>Pagos</span></NavLink>
         </div>
+        <div class="nav-item">
+            <NavLink class="nav-link" href="depositos"><i class="bi bi-shield-check"></i><span>Depósitos</span></NavLink>
+        </div>
+        <div class="nav-item">
+            <NavLink class="nav-link" href="cargos"><i class="bi bi-receipt-cutoff"></i><span>Cargos adicionales</span></NavLink>
+        </div>
+        <div class="nav-item">
+            <NavLink class="nav-link" href="multas"><i class="bi bi-exclamation-triangle-fill"></i><span>Multas</span></NavLink>
+        </div>
+        <div class="nav-item">
+            <NavLink class="nav-link" href="danos"><i class="bi bi-tools"></i><span>Daños</span></NavLink>
+        </div>
+
         <div class="nav-section">ANÁLISIS</div>
         <div class="nav-item">
             <NavLink class="nav-link" href="reportes"><i class="bi bi-bar-chart-fill"></i><span>Reportes</span></NavLink>
         </div>
+
+        <div class="nav-section">SEGURIDAD</div>
+        <AuthorizeView Roles="Administrador">
+            <div class="nav-item">
+                <NavLink class="nav-link" href="auditoria"><i class="bi bi-shield-lock-fill"></i><span>Auditoría</span></NavLink>
+            </div>
+        </AuthorizeView>
+
         <div class="nav-section">CUENTA</div>
         <div class="nav-item">
             <form method="post" action="/auth/logout">
@@ -59,36 +89,6 @@
                     <i class="bi bi-box-arrow-right"></i><span>Cerrar sesión</span>
                 </button>
             </form>
-       </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="entrega-devolucion">
-                <i class="bi bi-arrow-left-right me-2"></i>
-                Entrega y devolución
-            </NavLink>
         </div>
-         <div class="nav-item px-3">
-       <NavLink class="nav-link" href="depositos">
-           <i class="bi bi-shield-check me-2"></i>
-           Depósitos
-       </NavLink>
-   </div>
-   <div class="nav-item px-3">
-          <NavLink class="nav-link" href="pagos">
-              <i class="bi bi-cash-stack me-2"></i>Pagos
-          </NavLink>
-      </div>
-     <div class="nav-item px-3">
-            <NavLink class="nav-link" href="multas">
-                <i class="bi bi-exclamation-triangle-fill me-2"></i>
-                Multas
-            </NavLink>
-     </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="danos">
-                <i class="bi bi-tools me-2"></i>
-                Daños
-            </NavLink>
-        </div>
-
- </nav>
+    </nav>
 </div>

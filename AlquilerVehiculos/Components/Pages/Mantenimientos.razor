@@ -53,17 +53,37 @@ else
 
                     <div class="mb-3">
                         <label class="form-label fw-semibold">Vehículo *</label>
-                        <InputSelect class="form-select"
-                                     @bind-Value="formulario.IdVehiculo">
-                            <option value="0">Seleccione un vehículo</option>
-                            @foreach (var vehiculo in vehiculos)
-                            {
-                                <option value="@vehiculo.IdVehiculo">
-                                    @vehiculo.Matricula - @vehiculo.Marca @vehiculo.Modelo
-                                </option>
-                            }
-                        </InputSelect>
-                        <ValidationMessage For="@(() => formulario.IdVehiculo)" />
+                        @if (VehiculosDisponibles.Any())
+                        {
+                            <InputSelect class="form-select"
+                                         @bind-Value="formulario.IdVehiculo"
+                                         @bind-Value:after="ActualizarKilometraje">
+                                <option value="0">Seleccione un vehículo</option>
+                                @foreach (var vehiculo in VehiculosDisponibles)
+                                {
+                                    <option value="@vehiculo.IdVehiculo">
+                                        @vehiculo.Matricula - @vehiculo.Marca @vehiculo.Modelo
+                                    </option>
+                                }
+                                @if (esEdicion && vehiculosOcupados.Contains(formulario.IdVehiculo))
+                                {
+                                    var vehiculoOcupado = vehiculos.FirstOrDefault(v => v.IdVehiculo == formulario.IdVehiculo);
+                                    if (vehiculoOcupado is not null)
+                                    {
+                                        <option value="@vehiculoOcupado.IdVehiculo" disabled>
+                                            @vehiculoOcupado.Matricula - @vehiculoOcupado.Marca @vehiculoOcupado.Modelo (Ocupado)
+                                        </option>
+                                    }
+                                }
+                            </InputSelect>
+                            <ValidationMessage For="@(() => formulario.IdVehiculo)" />
+                        }
+                        else if (string.IsNullOrWhiteSpace(error))
+                        {
+                            <div class="alert alert-info mb-0" role="status">
+                                No hay vehículos disponibles para registrar un mantenimiento en este momento.
+                            </div>
+                        }
                     </div>
 
                     <div class="mb-3">
@@ -138,7 +158,7 @@ else
                     </div>
 
                     <button type="submit" class="btn btn-primary px-4 me-2"
-                            disabled="@guardando">
+                            disabled="@(guardando || !VehiculosDisponibles.Any())">
                         @(guardando ? "Guardando..." : "Guardar")
                     </button>
 
@@ -229,6 +249,9 @@ else
 @code {
     private List<Mantenimiento> mantenimientos = new();
     private List<Vehiculo> vehiculos = new();
+    private HashSet<int> vehiculosOcupados = new();
+    private IEnumerable<Vehiculo> VehiculosDisponibles =>
+        vehiculos.Where(v => !vehiculosOcupados.Contains(v.IdVehiculo));
 
     private FormularioMantenimiento formulario = new();
 
@@ -261,6 +284,13 @@ else
                 .OrderBy(m => m.IdMantenimiento)
                 .ToListAsync();
 
+            vehiculosOcupados = (await db.Contrato
+                .AsNoTracking()
+                .Where(c => c.Estado == "abierto")
+                .Select(c => c.IdVehiculo)
+                .ToListAsync())
+                .ToHashSet();
+
             vehiculos = await db.Vehiculo
                 .AsNoTracking()
                 .OrderBy(v => v.IdVehiculo)
@@ -274,6 +304,13 @@ else
         {
             cargando = false;
         }
+    }
+
+    private void ActualizarKilometraje()
+    {
+        formulario.Kilometraje = vehiculos
+            .FirstOrDefault(v => v.IdVehiculo == formulario.IdVehiculo)
+            ?.Kilometraje;
     }
 
     private async Task NuevoMantenimiento()
@@ -388,6 +425,13 @@ else if (!formulario.FechaFin.HasValue)
             if (vehiculo is null)
             {
                 error = "El vehículo seleccionado no existe.";
+                return;
+            }
+
+            if (await db.Contrato.AsNoTracking()
+                .AnyAsync(c => c.IdVehiculo == formulario.IdVehiculo && c.Estado == "abierto"))
+            {
+                error = "No se puede registrar el mantenimiento porque el vehículo está ocupado.";
                 return;
             }
 

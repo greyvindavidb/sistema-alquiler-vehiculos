@@ -6,6 +6,8 @@
 @using Microsoft.EntityFrameworkCore
 @using AlquilerVehiculos.Models
 @using AlquilerVehiculos.Data
+@using Microsoft.AspNetCore.Components.Authorization
+@using System.Security.Claims
 
 @inject AlquilerDbContext Db
 
@@ -295,16 +297,7 @@
                                 <label class="form-label fw-semibold">
                                     Usuario que registra <span class="text-danger">*</span>
                                 </label>
-                                <InputSelect class="form-select"
-                                             @bind-Value="formulario.IdUsuario">
-                                    <option value="0">Seleccione un usuario</option>
-                                    @foreach (var usuario in usuarios.Where(u => u.Activo))
-                                    {
-                                        <option value="@usuario.IdUsuario">
-                                            @usuario.NombreCompleto
-                                        </option>
-                                    }
-                                </InputSelect>
+                                <input class="form-control" value="@NombreUsuarioFormulario" readonly />
                             </div>
 
                             <div class="col-12 col-md-6">
@@ -556,6 +549,8 @@
 </div>
 
 @code {
+    [CascadingParameter] private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
+
     private List<Reserva> reservas = new();
     private List<Cliente> clientes = new();
     private List<Categoria> categorias = new();
@@ -570,6 +565,18 @@
     private bool mensajeError;
     private string mensaje = "";
     private int versionMensaje;
+    private int? idUsuarioActual;
+
+    // Variables de la pestaña de disponibilidad.
+    private bool MostrarDisponibilidad;
+
+    private int idCategoriaConsulta;
+    private DateTime fechaInicioConsulta = DateTime.Today;
+    private DateTime fechaFinConsulta = DateTime.Today.AddDays(1);
+
+    private List<Vehiculo> vehiculosConsulta = new();
+    private bool consultaRealizada;
+    private string mensajeDisponibilidad = "";
 
     // Variables de la pestaña de disponibilidad.
     private bool MostrarDisponibilidad;
@@ -586,6 +593,22 @@
     {
         try
         {
+            if (AuthenticationStateTask is null)
+            {
+                await MostrarMensajeAsync("No se pudo obtener la sesión del usuario.", true);
+                return;
+            }
+
+            var usuario = (await AuthenticationStateTask).User;
+            if (usuario.Identity?.IsAuthenticated != true ||
+                !int.TryParse(usuario.FindFirstValue(ClaimTypes.NameIdentifier), out var idUsuario))
+            {
+                await MostrarMensajeAsync("No se pudo identificar al usuario de la sesión.", true);
+                return;
+            }
+
+            idUsuarioActual = idUsuario;
+            formulario.IdUsuario = idUsuario;
             await CargarDatosAsync();
         }
         catch (Exception)
@@ -646,6 +669,10 @@
             Estado = "confirmada"
         };
     }
+
+    private string NombreUsuarioFormulario =>
+        usuarios.FirstOrDefault(u => u.IdUsuario == formulario.IdUsuario)?.NombreCompleto
+        ?? "Usuario no disponible";
 
     // DISPONIBILIDAD: cálculo por categoría y rango de fechas.
     private async Task<List<Vehiculo>> ObtenerVehiculosDisponiblesAsync(
@@ -825,6 +852,22 @@
 
         try
         {
+            if (!idUsuarioActual.HasValue)
+            {
+                await MostrarMensajeAsync("No se pudo identificar al usuario de la sesión.", true);
+                return;
+            }
+
+            if (formulario.IdReserva == 0)
+                formulario.IdUsuario = idUsuarioActual.Value;
+
+            if (!await Db.Usuario.AnyAsync(u =>
+                u.IdUsuario == idUsuarioActual.Value && u.Activo))
+            {
+                await MostrarMensajeAsync("La cuenta del usuario que registra la reserva no está activa.", true);
+                return;
+            }
+
             if (formulario.FechaFin <= formulario.FechaInicio)
             {
                 await MostrarMensajeAsync(
@@ -959,6 +1002,7 @@
             await Db.SaveChangesAsync();
 
             formulario = CrearFormulario();
+            formulario.IdUsuario = idUsuarioActual.Value;
             await CargarDatosAsync();
 
             await MostrarMensajeAsync(
@@ -1059,6 +1103,7 @@
             if (formulario.IdReserva == idReserva)
             {
                 formulario = CrearFormulario();
+                formulario.IdUsuario = idUsuarioActual ?? 0;
             }
 
             await CargarDatosAsync();
@@ -1074,6 +1119,7 @@
     private void CancelarEdicion()
     {
         formulario = CrearFormulario();
+        formulario.IdUsuario = idUsuarioActual ?? 0;
         vehiculosDisponibles.Clear();
         mensaje = "";
     }
