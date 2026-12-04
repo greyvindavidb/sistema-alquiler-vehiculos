@@ -4,6 +4,8 @@
 
 @using AlquilerVehiculos.Models
 @using AlquilerVehiculos.Data
+@using System.Data
+@using System.Globalization
 @using Microsoft.EntityFrameworkCore
 
 @inject AlquilerDbContext Db
@@ -83,8 +85,12 @@
                             <i class="bi bi-person-vcard me-1 text-secondary"></i>
                             Cédula o documento
                         </label>
-                        <InputText class="form-control"
-                                   @bind-Value="formulario.Documento" />
+                        <input class="form-control"
+                               inputmode="numeric"
+                               maxlength="13"
+                               placeholder="000-0000000-0"
+                               value="@formulario.Documento"
+                               @oninput="CambiarDocumento" />
                     </div>
 
                     <div class="col-12 col-md-6">
@@ -92,8 +98,12 @@
                             <i class="bi bi-card-text me-1 text-secondary"></i>
                             Número de licencia
                         </label>
-                        <InputText class="form-control"
-                                   @bind-Value="formulario.LicenciaNumero" />
+                        <input class="form-control"
+                               inputmode="numeric"
+                               maxlength="13"
+                               placeholder="000-0000000-0"
+                               value="@formulario.LicenciaNumero"
+                               @oninput="CambiarLicenciaNumero" />
                     </div>
 
                     <div class="col-12 col-md-6">
@@ -161,8 +171,26 @@
 
                 <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-2">
                     <i class="bi bi-people me-1"></i>
-                    Total: @clientes.Count
+                    Mostrando @ClientesFiltrados.Count() de @clientes.Count
                 </span>
+            </div>
+            <div class="row g-3 align-items-end mt-1">
+                <div class="col-12 col-md-6 col-lg-5">
+                    <label class="form-label fw-semibold" for="buscar-cliente">
+                        Buscar cliente
+                    </label>
+                    <div class="input-group">
+                        <span class="input-group-text bg-white">
+                            <i class="bi bi-search text-secondary"></i>
+                        </span>
+                        <input id="buscar-cliente"
+                               type="search"
+                               class="form-control"
+                               placeholder="Nombre, apellido o cédula..."
+                               @bind="filtroCliente"
+                               @bind:event="oninput" />
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -208,71 +236,82 @@
                         </thead>
 
                         <tbody>
-                            @foreach (var cliente in clientes)
+                            @if (!ClientesFiltrados.Any())
                             {
                                 <tr>
-                                    <td class="px-3 fw-semibold">
-                                        @cliente.Nombre
+                                    <td colspan="8" class="text-center text-secondary py-4">
+                                        No se encontraron clientes para la búsqueda.
                                     </td>
-                                    <td>@cliente.Apellido</td>
-                                    <td>@cliente.Documento</td>
-                                    <td>
-                                        <i class="bi bi-telephone text-secondary me-1"></i>
-                                        @cliente.Telefono
-                                    </td>
-                                    <td>@cliente.LicenciaNumero</td>
-                                    <td>
-                                        @cliente.LicenciaVencimiento.ToString("dd/MM/yyyy")
-                                    </td>
-                                    <td>
-                                        @if (cliente.Estado == "activo")
-                                        {
-                                            <span class="badge rounded-pill bg-success-subtle text-success px-3 py-2">
-                                                <i class="bi bi-check-circle-fill me-1"></i>
-                                                @cliente.Estado
-                                            </span>
-                                        }
-                                        else
-                                        {
-                                            <span class="badge rounded-pill bg-secondary-subtle text-secondary px-3 py-2">
-                                                <i class="bi bi-person-slash me-1"></i>
-                                                @cliente.Estado
-                                            </span>
-                                        }
-                                    </td>
-                                    <td>
-                                        <div class="d-flex justify-content-center flex-wrap gap-2">
-                                            <button type="button"
-                                                    class="btn btn-outline-primary btn-sm"
-                                                    @onclick="() => EditarCliente(cliente.IdCliente)"
-                                                    disabled="@guardando">
-                                                <i class="bi bi-pencil-square me-1"></i>
-                                                Editar
-                                            </button>
-
+                                </tr>
+                            }
+                            else
+                            {
+                                @foreach (var cliente in ClientesFiltrados)
+                                {
+                                    <tr>
+                                        <td class="px-3 fw-semibold">
+                                            @cliente.Nombre
+                                        </td>
+                                        <td>@cliente.Apellido</td>
+                                        <td>@cliente.Documento</td>
+                                        <td>
+                                            <i class="bi bi-telephone text-secondary me-1"></i>
+                                            @cliente.Telefono
+                                        </td>
+                                        <td>@cliente.LicenciaNumero</td>
+                                        <td>
+                                            @cliente.LicenciaVencimiento.ToString("dd/MM/yyyy")
+                                        </td>
+                                        <td>
                                             @if (cliente.Estado == "activo")
                                             {
-                                                <button type="button"
-                                                        class="btn btn-outline-danger btn-sm"
-                                                        @onclick="() => DesactivarCliente(cliente.IdCliente)"
-                                                        disabled="@guardando">
-                                                    <i class="bi bi-person-dash me-1"></i>
-                                                    Desactivar
-                                                </button>
+                                                <span class="badge rounded-pill bg-success-subtle text-success px-3 py-2">
+                                                    <i class="bi bi-check-circle-fill me-1"></i>
+                                                    @cliente.Estado
+                                                </span>
                                             }
                                             else
                                             {
-                                                <button type="button"
-                                                        class="btn btn-outline-success btn-sm"
-                                                        @onclick="() => ActivarCliente(cliente.IdCliente)"
-                                                        disabled="@guardando">
-                                                    <i class="bi bi-person-check me-1"></i>
-                                                    Activar
-                                                </button>
+                                                <span class="badge rounded-pill bg-secondary-subtle text-secondary px-3 py-2">
+                                                    <i class="bi bi-person-slash me-1"></i>
+                                                    @cliente.Estado
+                                                </span>
                                             }
-                                        </div>
-                                    </td>
-                                </tr>
+                                        </td>
+                                        <td>
+                                            <div class="d-flex justify-content-center flex-wrap gap-2">
+                                                <button type="button"
+                                                        class="btn btn-outline-primary btn-sm"
+                                                        @onclick="() => EditarCliente(cliente.IdCliente)"
+                                                        disabled="@guardando">
+                                                    <i class="bi bi-pencil-square me-1"></i>
+                                                    Editar
+                                                </button>
+
+                                                @if (cliente.Estado == "activo")
+                                                {
+                                                    <button type="button"
+                                                            class="btn btn-outline-danger btn-sm"
+                                                            @onclick="() => DesactivarCliente(cliente.IdCliente)"
+                                                            disabled="@guardando">
+                                                        <i class="bi bi-person-dash me-1"></i>
+                                                        Desactivar
+                                                    </button>
+                                                }
+                                                else
+                                                {
+                                                    <button type="button"
+                                                            class="btn btn-outline-success btn-sm"
+                                                            @onclick="() => ActivarCliente(cliente.IdCliente)"
+                                                            disabled="@guardando">
+                                                        <i class="bi bi-person-check me-1"></i>
+                                                        Activar
+                                                    </button>
+                                                }
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
                             }
                         </tbody>
                     </table>
@@ -287,12 +326,41 @@
     private ClienteFormulario formulario = new();
 
     private string mensaje = "";
+    private string filtroCliente = string.Empty;
     private bool cargando = true;
     private bool guardando = false;
     private int? clienteEditandoId = null;
 
     // Evita que un mensaje anterior borre uno más reciente.
     private int versionMensaje = 0;
+    private static readonly CompareInfo ComparadorNombres =
+        CultureInfo.GetCultureInfo("es-DO").CompareInfo;
+
+    private IEnumerable<Cliente> ClientesFiltrados => clientes.Where(cliente =>
+    {
+        if (string.IsNullOrWhiteSpace(filtroCliente))
+        {
+            return true;
+        }
+
+        var busqueda = filtroCliente.Trim();
+        var documentoBuscado = NormalizarDocumento(busqueda);
+        var nombreCompleto = $"{cliente.Nombre} {cliente.Apellido}";
+
+        return ComparadorNombres.IndexOf(
+                   nombreCompleto,
+                   busqueda,
+                   CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0
+               || (documentoBuscado.Length > 0 &&
+                   NormalizarDocumento(cliente.Documento).Contains(documentoBuscado));
+    });
+
+    private static string NormalizarDocumento(string documento) =>
+        new(documento.Where(char.IsDigit).ToArray());
+
+    private static string NormalizarNombreCompleto(string nombre, string apellido) =>
+        string.Join(" ",
+            $"{nombre} {apellido}".Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     private class ClienteFormulario
     {
@@ -330,6 +398,51 @@
     {
         versionMensaje++;
         mensaje = texto;
+    }
+
+    private void CambiarLicenciaNumero(ChangeEventArgs args)
+    {
+        formulario.LicenciaNumero = FormatearNumeroIdentificacion(args.Value?.ToString() ?? "");
+    }
+
+    private void CambiarDocumento(ChangeEventArgs args)
+    {
+        formulario.Documento = FormatearNumeroIdentificacion(args.Value?.ToString() ?? "");
+    }
+
+    private static string FormatearNumeroIdentificacion(string valor)
+    {
+        var digitos = new string(valor
+            .Where(char.IsDigit)
+            .Take(11)
+            .ToArray());
+
+        var licenciaFormateada = new System.Text.StringBuilder();
+        var primerGrupo = Math.Min(3, digitos.Length);
+        licenciaFormateada.Append(digitos.Substring(0, primerGrupo));
+
+        if (digitos.Length >= 3)
+        {
+            licenciaFormateada.Append('-');
+        }
+
+        if (digitos.Length > 3)
+        {
+            var segundoGrupo = Math.Min(7, digitos.Length - 3);
+            licenciaFormateada.Append(digitos.Substring(3, segundoGrupo));
+        }
+
+        if (digitos.Length >= 10)
+        {
+            licenciaFormateada.Append('-');
+        }
+
+        if (digitos.Length > 10)
+        {
+            licenciaFormateada.Append(digitos.Substring(10));
+        }
+
+        return licenciaFormateada.ToString();
     }
 
     private async Task CargarClientes()
@@ -431,24 +544,42 @@
         try
         {
             string documento = formulario.Documento.Trim();
+            string documentoNormalizado = NormalizarDocumento(documento);
+            string nombreCompletoNormalizado =
+                NormalizarNombreCompleto(formulario.Nombre, formulario.Apellido);
 
-            bool documentoExiste;
+            await using var transaccion =
+                await Db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
 
+            IQueryable<Cliente> consultaClientes = Db.Cliente.AsNoTracking();
             if (clienteEditandoId.HasValue)
             {
-                documentoExiste = await Db.Cliente.AnyAsync(c =>
-                    c.Documento == documento &&
-                    c.IdCliente != clienteEditandoId.Value);
+                consultaClientes = consultaClientes
+                    .Where(c => c.IdCliente != clienteEditandoId.Value);
             }
-            else
-            {
-                documentoExiste = await Db.Cliente.AnyAsync(c =>
-                    c.Documento == documento);
-            }
+
+            var clientesExistentes = await consultaClientes
+                .Select(c => new { c.Nombre, c.Apellido, c.Documento })
+                .ToListAsync();
+
+            bool documentoExiste = clientesExistentes.Any(c =>
+                NormalizarDocumento(c.Documento) == documentoNormalizado);
 
             if (documentoExiste)
             {
                 MostrarMensaje("Ya existe otro cliente con ese documento.");
+                return;
+            }
+
+            bool nombreExiste = clientesExistentes.Any(c =>
+                ComparadorNombres.Compare(
+                    NormalizarNombreCompleto(c.Nombre, c.Apellido),
+                    nombreCompletoNormalizado,
+                    CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) == 0);
+
+            if (nombreExiste)
+            {
+                MostrarMensaje("Ya existe otro cliente con ese nombre y apellido, sin importar mayúsculas, minúsculas o tildes.");
                 return;
             }
 
@@ -497,6 +628,8 @@
                 mensajeExito = "Cliente registrado correctamente.";
             }
 
+            await transaccion.CommitAsync();
+
             // Regresa el formulario al modo de registro.
             formulario = new ClienteFormulario();
             clienteEditandoId = null;
@@ -507,7 +640,7 @@
         catch (DbUpdateException)
         {
             MostrarMensaje(
-                "No se pudieron guardar los cambios. Comprueba que el documento no esté repetido y que los datos sean correctos.");
+                "No se pudieron guardar los cambios. Comprueba que el nombre completo y el documento no estén repetidos y que los datos sean correctos.");
         }
         catch (Exception)
         {

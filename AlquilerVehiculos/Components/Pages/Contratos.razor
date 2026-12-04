@@ -2,6 +2,7 @@
 @rendermode InteractiveServer
 @attribute [Authorize]
 
+@using System.Globalization
 @using System.Security.Claims
 @using AlquilerVehiculos.Data
 @using AlquilerVehiculos.Models
@@ -148,6 +149,27 @@
             </div>
         </div>
 
+        <div class="card border-0 shadow-sm rounded-3 mb-4">
+            <div class="card-body p-3">
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-6 col-lg-4">
+                        <label class="form-label fw-semibold" for="buscar-cliente-contrato">Buscar cliente</label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-white"><i class="bi bi-search text-secondary"></i></span>
+                            <input id="buscar-cliente-contrato" type="search" class="form-control"
+                                   placeholder="Nombre, apellido o cédula..."
+                                   @bind="filtroCliente" @bind:event="oninput" />
+                        </div>
+                    </div>
+                    <div class="col-md-6 col-lg-4">
+                        <span class="badge rounded-pill bg-primary-subtle text-primary px-3 py-2">
+                            Mostrando: @ContratosFiltrados.Count() de @contratos.Count
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <div class="card border-0 shadow-sm rounded-3">
             <div class="card-header bg-white px-4 pt-4 border-0">
                 <h2 class="h5 fw-bold mb-0">Contratos registrados</h2>
@@ -156,6 +178,10 @@
             {
                 <div class="card-body text-secondary">Todavía no hay contratos registrados.</div>
             }
+            else if (!ContratosFiltrados.Any())
+            {
+                <div class="card-body text-secondary">No hay contratos que coincidan con la búsqueda.</div>
+            }
             else
             {
                 <div class="table-responsive">
@@ -163,11 +189,11 @@
                         <thead class="table-light">
                             <tr>
                                 <th class="px-4">Contrato</th><th>Cliente / vehículo</th><th>Período</th>
-                                <th>KM salida</th><th>Tarifa / total</th><th>Estado</th>
+                              <th>Tarifa / total</th><th>Estado</th>
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach (var contrato in contratos)
+                            @foreach (var contrato in ContratosFiltrados)
                             {
                                 <tr @key="contrato.IdContrato">
                                     <td class="px-4">
@@ -201,6 +227,7 @@
     private FormularioContrato formulario = new();
     private int idUsuarioActual;
     private string usuarioActualNombre = "Usuario no identificado";
+    private string filtroCliente = string.Empty;
     private decimal? precioDia;
     private bool cargando = true;
     private bool guardando;
@@ -212,6 +239,26 @@
         ? (int)Math.Ceiling((formulario.FechaFinPactada.Value - formulario.FechaInicio.Value).TotalDays)
         : 0;
     private decimal TotalEstimado => precioDia.GetValueOrDefault() * DiasPactados;
+
+    private static readonly CompareInfo ComparadorNombres =
+        CultureInfo.GetCultureInfo("es-DO").CompareInfo;
+
+    private IEnumerable<ContratoFila> ContratosFiltrados => contratos.Where(contrato =>
+    {
+        if (string.IsNullOrWhiteSpace(filtroCliente))
+            return true;
+
+        var busqueda = filtroCliente.Trim();
+        var cedulaBuscada = busqueda.Replace("-", "").Replace(" ", "");
+
+        return ComparadorNombres.IndexOf(
+                   contrato.Cliente,
+                   busqueda,
+                   CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0
+               || (cedulaBuscada.Length > 0 &&
+                   contrato.Documento.Replace("-", "").Replace(" ", "")
+                       .Contains(cedulaBuscada));
+    });
 
     protected override async Task OnInitializedAsync()
     {
@@ -247,11 +294,14 @@
             sucursales = await db.Sucursal.AsNoTracking().Where(s => s.Activa)
                 .OrderBy(s => s.Nombre).ToListAsync();
 
-            contratos = await db.Contrato.AsNoTracking().OrderByDescending(c => c.FechaCreacion)
+            contratos = await db.Contrato.AsNoTracking()
+                .OrderByDescending(c => c.FechaCreacion)
+                .ThenByDescending(c => c.IdContrato)
                 .Select(c => new ContratoFila
                 {
                     IdContrato = c.IdContrato, IdReserva = c.IdReserva,
                     Cliente = c.IdClienteNavigation.Nombre + " " + c.IdClienteNavigation.Apellido,
+                    Documento = c.IdClienteNavigation.Documento,
                     Matricula = c.IdVehiculoNavigation.Matricula,
                     Vehiculo = c.IdVehiculoNavigation.Marca + " " + c.IdVehiculoNavigation.Modelo,
                     FechaInicio = c.FechaInicio, FechaFinPactada = c.FechaFinPactada,
@@ -583,6 +633,7 @@
         public int IdContrato { get; set; }
         public int? IdReserva { get; set; }
         public string Cliente { get; set; } = "";
+        public string Documento { get; set; } = "";
         public string Matricula { get; set; } = "";
         public string Vehiculo { get; set; } = "";
         public DateTime FechaInicio { get; set; }

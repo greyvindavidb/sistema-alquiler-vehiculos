@@ -5,270 +5,498 @@
 @using Microsoft.EntityFrameworkCore
 @using AlquilerVehiculos.Data
 @inject IDbContextFactory<AlquilerDbContext> DbFactory
+@inject ILogger<Reportes> Logger
 
 <PageTitle>Reportes</PageTitle>
-<h1>Reportes</h1>
-<p class="text-muted">Consulta información del sistema sin modificar registros.</p>
 
-<div class="row g-3 mb-4">
-    <div class="col-md-4">
-        <label class="form-label">Desde</label>
-        <InputDate class="form-control" @bind-Value="fechaDesde" />
-    </div>
-    <div class="col-md-4">
-        <label class="form-label">Hasta</label>
-        <InputDate class="form-control" @bind-Value="fechaHasta" />
-    </div>
-    <div class="col-md-4 d-flex align-items-end">
-        <button class="btn btn-primary" disabled="@cargando" @onclick="CargarDatos">
-            @(cargando ? "Consultando..." : "Consultar reportes")
-        </button>
-    </div>
+<div class="container-fluid px-3 px-lg-4 py-4 reportes-page">
+    <section class="card border-0 shadow-sm rounded-4 mb-4">
+        <div class="card-body p-4">
+            <div class="d-flex align-items-center gap-3 mb-3">
+                <div class="reportes-icon-box bg-primary-subtle text-primary">
+                    <i class="bi bi-calendar-range fs-5"></i>
+                </div>
+                <div>
+                    <h2 class="h5 fw-bold mb-1">Período del reporte</h2>
+                    <p class="small text-secondary mb-0">Selecciona las fechas para actualizar los resultados.</p>
+                </div>
+            </div>
+            <div class="row g-3 align-items-end">
+                <div class="col-12 col-md-4">
+                    <label class="form-label fw-semibold" for="fechaInicio">Fecha inicio</label>
+                    <InputDate id="fechaInicio" class="form-control" @bind-Value="fechaInicio" />
+                </div>
+                <div class="col-12 col-md-4">
+                    <label class="form-label fw-semibold" for="fechaFin">Fecha fin</label>
+                    <InputDate id="fechaFin" class="form-control" @bind-Value="fechaFin" />
+                </div>
+                <div class="col-12 col-md-4">
+                    <button class="btn btn-primary w-100 py-2" disabled="@cargando" @onclick="GenerarReportes">
+                        @if (cargando)
+                        {
+                            <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+                            <span>Consultando...</span>
+                        }
+                        else
+                        {
+                            <i class="bi bi-search me-2"></i>
+                            <span>Generar reportes</span>
+                        }
+                    </button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    @if (!string.IsNullOrWhiteSpace(error))
+    {
+        <div class="alert alert-danger border-0 shadow-sm rounded-3" role="alert">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i>@error
+        </div>
+    }
+    else if (cargando)
+    {
+        <div class="card border-0 shadow-sm rounded-4">
+            <div class="card-body text-center py-5">
+                <div class="spinner-border text-primary" role="status">
+                    <span class="visually-hidden">Cargando reportes...</span>
+                </div>
+                <p class="text-secondary mt-3 mb-0">Preparando el resumen del período...</p>
+            </div>
+        </div>
+    }
+    else
+    {
+        <section class="row g-3 mb-4" aria-label="Resumen del período">
+            <div class="col-12 col-md-4">
+                <div class="card reportes-kpi-card border-0 shadow-sm rounded-4 h-100">
+                    <div class="card-body p-4 d-flex align-items-center gap-3">
+                        <div class="reportes-icon-box bg-primary-subtle text-primary">
+                            <i class="bi bi-file-earmark-text-fill fs-4"></i>
+                        </div>
+                        <div>
+                            <div class="small text-secondary">Alquileres del período</div>
+                            <div class="fs-3 fw-bold text-dark">@alquileresPeriodo</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-12 col-md-4">
+                <div class="card reportes-kpi-card border-0 shadow-sm rounded-4 h-100">
+                    <div class="card-body p-4 d-flex align-items-center gap-3">
+                        <div class="reportes-icon-box bg-success-subtle text-success">
+                            <i class="bi bi-cash-stack fs-4"></i>
+                        </div>
+                        <div>
+                            <div class="small text-secondary">Ingresos del período</div>
+                            <div class="fs-3 fw-bold text-dark">RD$ @ingresosPeriodo.ToString("N2")</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-12 col-md-4">
+                <div class="card reportes-kpi-card border-0 shadow-sm rounded-4 h-100">
+                    <div class="card-body p-4 d-flex align-items-center gap-3">
+                        <div class="reportes-icon-box bg-warning-subtle text-warning-emphasis">
+                            <i class="bi bi-exclamation-circle-fill fs-4"></i>
+                        </div>
+                        <div>
+                            <div class="small text-secondary">Contratos con saldo pendiente</div>
+                            <div class="fs-3 fw-bold text-dark">@contratosSaldo.Count</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="card reportes-section-card border-0 shadow-sm rounded-4 mb-4">
+            <div class="card-header bg-white border-0 p-4">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="reportes-icon-box bg-primary-subtle text-primary">
+                        <i class="bi bi-clipboard-data fs-5"></i>
+                    </div>
+                    <div>
+                        <h2 class="h5 fw-bold mb-1">Contratos del período</h2>
+                        <p class="small text-secondary mb-0">Incluye la persona que registró cada contrato.</p>
+                    </div>
+                    <span class="badge rounded-pill text-bg-primary ms-auto">@contratosDetalle.Count</span>
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 reportes-table">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-4">Contrato</th>
+                            <th>Cliente</th>
+                            <th>Vehículo</th>
+                            <th>Inicio</th>
+                            <th>Registrado por</th>
+                            <th>Total</th>
+                            <th>Estado</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var contrato in contratosDetalle)
+                        {
+                            <tr>
+                                <td class="ps-4 fw-semibold">#@contrato.IdContrato</td>
+                                <td>@contrato.Cliente</td>
+                                <td><span class="fw-semibold">@contrato.Matricula</span><small class="d-block text-secondary">@contrato.Vehiculo</small></td>
+                                <td>@contrato.FechaInicio.ToString("d")</td>
+                                <td>@contrato.UsuarioRegistro</td>
+                                <td class="fw-semibold">RD$ @contrato.TotalAlquiler.ToString("N2")</td>
+                                <td>
+                                    <span class="badge rounded-pill @(contrato.Estado == "abierto" ? "text-bg-success" : "text-bg-secondary")">
+                                        @contrato.Estado
+                                    </span>
+                                </td>
+                            </tr>
+                        }
+                        @if (contratosDetalle.Count == 0)
+                        {
+                            <tr><td colspan="7" class="text-center text-secondary py-4">Sin contratos en el período seleccionado.</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <div class="row g-4 mb-4">
+            <div class="col-12 col-xl-7">
+                <section class="card reportes-section-card border-0 shadow-sm rounded-4 h-100">
+                    <div class="card-header bg-white border-0 p-4">
+                        <div class="d-flex align-items-center gap-3">
+                            <div class="reportes-icon-box bg-success-subtle text-success">
+                                <i class="bi bi-credit-card-2-front-fill fs-5"></i>
+                            </div>
+                            <div>
+                                <h2 class="h5 fw-bold mb-1">Ingresos por método de pago</h2>
+                                <p class="small text-secondary mb-0">Pagos recibidos durante el período.</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0 reportes-table">
+                            <thead class="table-light">
+                                <tr><th class="ps-4">Método</th><th>Operaciones</th><th>Monto</th></tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var fila in ingresosPorMetodo)
+                                {
+                                    <tr>
+                                        <td class="ps-4 fw-semibold">@fila.Nombre</td>
+                                        <td>@fila.Cantidad</td>
+                                        <td>RD$ @fila.Monto.ToString("N2")</td>
+                                    </tr>
+                                }
+                                @if (ingresosPorMetodo.Count == 0)
+                                {
+                                    <tr><td colspan="3" class="text-center text-secondary py-4">Sin pagos en el período.</td></tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+            <div class="col-12 col-xl-5">
+                <section class="card reportes-section-card border-0 shadow-sm rounded-4 h-100">
+                    <div class="card-header bg-white border-0 p-4">
+                        <div class="d-flex align-items-center gap-3">
+                            <div class="reportes-icon-box bg-info-subtle text-info-emphasis">
+                                <i class="bi bi-car-front-fill fs-5"></i>
+                            </div>
+                            <div>
+                                <h2 class="h5 fw-bold mb-1">Estado de la flota</h2>
+                                <p class="small text-secondary mb-0">Distribución actual de vehículos.</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0 reportes-table">
+                            <thead class="table-light">
+                                <tr><th class="ps-4">Estado</th><th>Cantidad</th></tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var fila in estadoFlota)
+                                {
+                                    <tr>
+                                        <td class="ps-4">
+                                            <span class="badge rounded-pill text-bg-light border">@fila.Nombre</span>
+                                        </td>
+                                        <td class="fw-semibold">@fila.Cantidad</td>
+                                    </tr>
+                                }
+                                @if (estadoFlota.Count == 0)
+                                {
+                                    <tr><td colspan="2" class="text-center text-secondary py-4">Sin vehículos registrados.</td></tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+        </div>
+
+        <div class="row g-4">
+            <div class="col-12 col-xl-7">
+                <section class="card reportes-section-card border-0 shadow-sm rounded-4 h-100">
+                    <div class="card-header bg-white border-0 p-4">
+                        <div class="d-flex align-items-center gap-3">
+                            <div class="reportes-icon-box bg-warning-subtle text-warning-emphasis">
+                                <i class="bi bi-wallet2 fs-5"></i>
+                            </div>
+                            <div>
+                                <h2 class="h5 fw-bold mb-1">Contratos con saldo pendiente</h2>
+                                <p class="small text-secondary mb-0">Contratos registrados durante el período.</p>
+                            </div>
+                            <span class="badge rounded-pill text-bg-warning ms-auto">@contratosSaldo.Count</span>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0 reportes-table">
+                            <thead class="table-light">
+                                <tr><th class="ps-4">Contrato</th><th>Total</th><th>Cargos</th><th>Pagado</th><th>Saldo</th></tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var fila in contratosSaldo)
+                                {
+                                    <tr>
+                                        <td class="ps-4 fw-semibold">#@fila.IdContrato</td>
+                                        <td>RD$ @fila.TotalAlquiler.ToString("N2")</td>
+                                        <td>RD$ @fila.TotalCargos.ToString("N2")</td>
+                                        <td>RD$ @fila.TotalPagado.ToString("N2")</td>
+                                        <td class="fw-bold text-danger">RD$ @(fila.Saldo?.ToString("N2") ?? "0.00")</td>
+                                    </tr>
+                                }
+                                @if (contratosSaldo.Count == 0)
+                                {
+                                    <tr><td colspan="5" class="text-center text-secondary py-4">Sin contratos con saldo pendiente.</td></tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+            <div class="col-12 col-xl-5">
+                <section class="card reportes-section-card border-0 shadow-sm rounded-4 h-100">
+                    <div class="card-header bg-white border-0 p-4">
+                        <div class="d-flex align-items-center gap-3">
+                            <div class="reportes-icon-box bg-primary-subtle text-primary">
+                                <i class="bi bi-trophy-fill fs-5"></i>
+                            </div>
+                            <div>
+                                <h2 class="h5 fw-bold mb-1">Vehículos más alquilados</h2>
+                                <p class="small text-secondary mb-0">Ordenados por contratos en el período.</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0 reportes-table">
+                            <thead class="table-light">
+                                <tr><th class="ps-4">Vehículo</th><th>Matrícula</th><th>Contratos</th></tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var fila in vehiculosMasAlquilados)
+                                {
+                                    <tr>
+                                        <td class="ps-4">@fila.Marca @fila.Modelo</td>
+                                        <td>@fila.Matricula</td>
+                                        <td><span class="badge rounded-pill text-bg-primary">@fila.Cantidad</span></td>
+                                    </tr>
+                                }
+                                @if (vehiculosMasAlquilados.Count == 0)
+                                {
+                                    <tr><td colspan="3" class="text-center text-secondary py-4">Sin alquileres en el período.</td></tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+        </div>
+    }
 </div>
 
-<p class="text-muted small">Las fechas filtran pagos, contratos, reservas y mantenimientos por su fecha de registro o inicio. Los totales de vehículos y clientes son actuales.</p>
-
-@if (!string.IsNullOrEmpty(error))
-{
-    <div class="alert alert-danger">@error</div>
-}
-else if (cargando)
-{
-    <p>Cargando reportes...</p>
-}
-else
-{
-    <h2 class="h4 mt-4">Vehículos</h2>
-    <div class="row g-3 mb-3">
-        <div class="col-md-3"><div class="card card-body"><strong>Total</strong><span class="fs-4">@totalVehiculos</span></div></div>
-        <div class="col-md-3"><div class="card card-body"><strong>Activos</strong><span class="fs-4">@vehiculosActivos</span></div></div>
-        <div class="col-md-3"><div class="card card-body"><strong>En mantenimiento</strong><span class="fs-4">@vehiculosMantenimiento</span></div></div>
-        <div class="col-md-3"><div class="card card-body"><strong>Fuera de servicio</strong><span class="fs-4">@vehiculosFueraServicio</span></div></div>
-    </div>
-    <h3 class="h6">Vehículos por categoría</h3>
-    <div class="table-responsive mb-4">
-        <table class="table table-striped">
-            <thead><tr><th>Categoría</th><th>Cantidad</th></tr></thead>
-            <tbody>
-                @foreach (var item in vehiculosPorCategoria)
-                {
-                    <tr><td>@item.Nombre</td><td>@item.Cantidad</td></tr>
-                }
-                @if (vehiculosPorCategoria.Count == 0)
-                {
-                    <tr><td colspan="2">Sin registros.</td></tr>
-                }
-            </tbody>
-        </table>
-    </div>
-
-    <h2 class="h4">Alquileres y reservas</h2>
-    <div class="row g-3 mb-3">
-        <div class="col-md-4"><div class="card card-body"><strong>Contratos del período</strong><span class="fs-4">@totalContratos</span></div></div>
-        <div class="col-md-4"><div class="card card-body"><strong>Contratos abiertos</strong><span class="fs-4">@contratosAbiertos</span></div></div>
-        <div class="col-md-4"><div class="card card-body"><strong>Reservas del período</strong><span class="fs-4">@totalReservas</span></div></div>
-    </div>
-    <div class="row g-3 mb-4">
-        <div class="col-md-6">
-            <h3 class="h6">Contratos por estado</h3>
-            <table class="table table-striped">
-                <thead><tr><th>Estado</th><th>Cantidad</th></tr></thead>
-                <tbody>
-                    @foreach (var item in contratosPorEstado)
-                    {
-                        <tr><td>@item.Nombre</td><td>@item.Cantidad</td></tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-        <div class="col-md-6">
-            <h3 class="h6">Reservas por estado</h3>
-            <table class="table table-striped">
-                <thead><tr><th>Estado</th><th>Cantidad</th></tr></thead>
-                <tbody>
-                    @foreach (var item in reservasPorEstado)
-                    {
-                        <tr><td>@item.Nombre</td><td>@item.Cantidad</td></tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    </div>
-
-    <h2 class="h4">Clientes</h2>
-    <p><strong>Total de clientes registrados:</strong> @totalClientes</p>
-    <h3 class="h6">Clientes con más contratos (histórico)</h3>
-    <div class="table-responsive mb-4">
-        <table class="table table-striped">
-            <thead><tr><th>Cliente</th><th>Contratos</th></tr></thead>
-            <tbody>
-                @foreach (var item in clientesFrecuentes)
-                {
-                    <tr><td>@item.Nombre</td><td>@item.Cantidad</td></tr>
-                }
-                @if (clientesFrecuentes.Count == 0)
-                {
-                    <tr><td colspan="2">Sin contratos registrados.</td></tr>
-                }
-            </tbody>
-        </table>
-    </div>
-
-    <h2 class="h4">Ingresos</h2>
-    <div class="card card-body mb-3">
-        <strong>Total de pagos registrados en el período</strong>
-        <span class="fs-4">RD$ @totalPagos.ToString("N2")</span>
-    </div>
-    <h3 class="h6">Pagos por método</h3>
-    <div class="table-responsive mb-4">
-        <table class="table table-striped">
-            <thead><tr><th>Método</th><th>Operaciones</th><th>Monto</th></tr></thead>
-            <tbody>
-                @foreach (var item in pagosPorMetodo)
-                {
-                    <tr><td>@item.Nombre</td><td>@item.Cantidad</td><td>RD$ @item.Monto.ToString("N2")</td></tr>
-                }
-                @if (pagosPorMetodo.Count == 0)
-                {
-                    <tr><td colspan="3">Sin pagos en el período.</td></tr>
-                }
-            </tbody>
-        </table>
-    </div>
-
-    <h2 class="h4">Mantenimientos</h2>
-    <div class="row g-3 mb-3">
-        <div class="col-md-3"><div class="card card-body"><strong>Total del período</strong><span class="fs-4">@totalMantenimientos</span></div></div>
-        <div class="col-md-3"><div class="card card-body"><strong>En curso</strong><span class="fs-4">@mantenimientosEnCurso</span></div></div>
-        <div class="col-md-3"><div class="card card-body"><strong>Completados</strong><span class="fs-4">@mantenimientosCompletados</span></div></div>
-        <div class="col-md-3"><div class="card card-body"><strong>Costo total</strong><span class="fs-5">RD$ @costoMantenimientos.ToString("N2")</span></div></div>
-    </div>
-    <h3 class="h6">Mantenimientos por vehículo</h3>
-    <div class="table-responsive mb-4">
-        <table class="table table-striped">
-            <thead><tr><th>Vehículo</th><th>Registros</th><th>Costo</th></tr></thead>
-            <tbody>
-                @foreach (var item in mantenimientosPorVehiculo)
-                {
-                    <tr><td>@item.Nombre</td><td>@item.Cantidad</td><td>RD$ @item.Monto.ToString("N2")</td></tr>
-                }
-                @if (mantenimientosPorVehiculo.Count == 0)
-                {
-                    <tr><td colspan="3">Sin mantenimientos en el período.</td></tr>
-                }
-            </tbody>
-        </table>
-    </div>
-}
-
 @code {
-    private DateTime fechaDesde = new(DateTime.Today.Year, DateTime.Today.Month, 1);
-    private DateTime fechaHasta = DateTime.Today;
+    private DateTime fechaInicio = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private DateTime fechaFin = DateTime.Today;
     private bool cargando = true;
     private string? error;
 
-    private int totalVehiculos, vehiculosActivos, vehiculosMantenimiento, vehiculosFueraServicio;
-    private int totalContratos, contratosAbiertos, totalReservas, totalClientes;
-    private int totalMantenimientos, mantenimientosEnCurso, mantenimientosCompletados;
-    private decimal totalPagos, costoMantenimientos;
+    private int alquileresPeriodo;
+    private decimal ingresosPeriodo;
+    private List<ContratoDetalleFila> contratosDetalle = new();
+    private List<Conteo> ingresosPorMetodo = new();
+    private List<Conteo> estadoFlota = new();
+    private List<SaldoContratoFila> contratosSaldo = new();
+    private List<VehiculoAlquilerFila> vehiculosMasAlquilados = new();
 
-    private List<Conteo> vehiculosPorCategoria = new();
-    private List<Conteo> contratosPorEstado = new();
-    private List<Conteo> reservasPorEstado = new();
-    private List<Conteo> clientesFrecuentes = new();
-    private List<ResumenMonto> pagosPorMetodo = new();
-    private List<ResumenMonto> mantenimientosPorVehiculo = new();
+    protected override async Task OnInitializedAsync() => await GenerarReportes();
 
-    private sealed record Conteo(string Nombre, int Cantidad);
-    private sealed record ResumenMonto(string Nombre, int Cantidad, decimal Monto);
-
-    protected override async Task OnInitializedAsync() => await CargarDatos();
-
-    private async Task CargarDatos()
+    private async Task GenerarReportes()
     {
         error = null;
         cargando = true;
 
         try
         {
-            if (fechaHasta.Date < fechaDesde.Date)
+            if (fechaFin.Date < fechaInicio.Date)
             {
-                error = "La fecha final no puede ser anterior a la inicial.";
+                error = "La fecha final no puede ser anterior a la fecha inicial.";
                 return;
             }
 
-            var desde = fechaDesde.Date;
-            var hastaExclusivo = fechaHasta.Date.AddDays(1);
-            var desdeDia = DateOnly.FromDateTime(desde);
-            var hastaDia = DateOnly.FromDateTime(fechaHasta.Date);
+            var desde = fechaInicio.Date;
+            var hastaExclusivo = fechaFin.Date.AddDays(1);
 
             await using var db = await DbFactory.CreateDbContextAsync();
 
-            totalVehiculos = await db.Vehiculo.CountAsync();
-            vehiculosActivos = await db.Vehiculo.CountAsync(v => v.Estado == "activo");
-            vehiculosMantenimiento = await db.Vehiculo.CountAsync(v => v.Estado == "en_mantenimiento");
-            vehiculosFueraServicio = await db.Vehiculo.CountAsync(v => v.Estado == "fuera_de_servicio");
+            var contratosPeriodo = db.Contrato.AsNoTracking()
+                .Where(c => c.FechaInicio >= desde && c.FechaInicio < hastaExclusivo);
 
-            vehiculosPorCategoria = await db.Vehiculo.AsNoTracking()
-                .GroupBy(v => v.IdCategoriaNavigation.Nombre)
-                .Select(g => new Conteo(g.Key, g.Count()))
-                .OrderBy(x => x.Nombre).ToListAsync();
+            alquileresPeriodo = await contratosPeriodo.CountAsync();
+            contratosDetalle = await contratosPeriodo
+                .Select(c => new ContratoDetalleFila
+                {
+                    IdContrato = c.IdContrato,
+                    Cliente = c.IdClienteNavigation.Nombre + " " + c.IdClienteNavigation.Apellido,
+                    Matricula = c.IdVehiculoNavigation.Matricula,
+                    Vehiculo = c.IdVehiculoNavigation.Marca + " " + c.IdVehiculoNavigation.Modelo,
+                    FechaInicio = c.FechaInicio,
+                    UsuarioRegistro = c.IdUsuarioNavigation.NombreCompleto,
+                    TotalAlquiler = c.TotalAlquiler,
+                    Estado = c.Estado
+                })
+                .OrderByDescending(c => c.FechaInicio)
+                .ThenByDescending(c => c.IdContrato)
+                .ToListAsync();
 
-            var contratos = db.Contrato.AsNoTracking()
-                .Where(c => c.FechaCreacion >= desde && c.FechaCreacion < hastaExclusivo);
-
-            totalContratos = await contratos.CountAsync();
-            contratosAbiertos = await contratos.CountAsync(c => c.Estado == "abierto");
-            contratosPorEstado = await contratos
-                .GroupBy(c => c.Estado)
-                .Select(g => new Conteo(g.Key, g.Count()))
-                .OrderBy(x => x.Nombre).ToListAsync();
-
-            var reservas = db.Reserva.AsNoTracking()
-                .Where(r => r.FechaCreacion >= desde && r.FechaCreacion < hastaExclusivo);
-
-            totalReservas = await reservas.CountAsync();
-            reservasPorEstado = await reservas
-                .GroupBy(r => r.Estado)
-                .Select(g => new Conteo(g.Key, g.Count()))
-                .OrderBy(x => x.Nombre).ToListAsync();
-
-            totalClientes = await db.Cliente.CountAsync();
-            clientesFrecuentes = await db.Contrato.AsNoTracking()
-                .GroupBy(c => new { c.IdCliente, c.IdClienteNavigation.Nombre, c.IdClienteNavigation.Apellido })
-                .Select(g => new Conteo(g.Key.Nombre + " " + g.Key.Apellido, g.Count()))
-                .OrderByDescending(x => x.Cantidad).ThenBy(x => x.Nombre)
-                .Take(10).ToListAsync();
-
-            var pagos = db.Pago.AsNoTracking()
+            var pagosPeriodo = db.Pago.AsNoTracking()
                 .Where(p => p.Fecha >= desde && p.Fecha < hastaExclusivo);
 
-            totalPagos = await pagos.SumAsync(p => (decimal?)p.Monto) ?? 0m;
-            pagosPorMetodo = await pagos
+            ingresosPeriodo = await pagosPeriodo.SumAsync(p => (decimal?)p.Monto) ?? 0m;
+            var pagosAgrupados = await pagosPeriodo
                 .GroupBy(p => p.IdMetodoPagoNavigation.Nombre)
-                .Select(g => new ResumenMonto(g.Key, g.Count(), g.Sum(p => p.Monto)))
-                .OrderByDescending(x => x.Monto).ToListAsync();
+                .Select(g => new
+                {
+                    Nombre = g.Key,
+                    Cantidad = g.Count(),
+                    Monto = g.Sum(p => p.Monto)
+                })
+                .OrderByDescending(fila => fila.Monto)
+                .ToListAsync();
+            ingresosPorMetodo = pagosAgrupados
+                .Select(fila => new Conteo(fila.Nombre, fila.Cantidad, fila.Monto))
+                .ToList();
 
-            var mantenimientos = db.Mantenimiento.AsNoTracking()
-                .Where(m => m.FechaInicio >= desdeDia && m.FechaInicio <= hastaDia);
+            var estadosAgrupados = await db.Vehiculo.AsNoTracking()
+                .GroupBy(v => v.Estado)
+                .Select(g => new { Nombre = g.Key, Cantidad = g.Count() })
+                .OrderBy(fila => fila.Nombre)
+                .ToListAsync();
+            estadoFlota = estadosAgrupados
+                .Select(fila => new Conteo(fila.Nombre, fila.Cantidad))
+                .ToList();
 
-            totalMantenimientos = await mantenimientos.CountAsync();
-            mantenimientosEnCurso = await mantenimientos.CountAsync(m => m.Estado == "en_curso");
-            mantenimientosCompletados = await mantenimientos.CountAsync(m => m.Estado == "completado");
-            costoMantenimientos = await mantenimientos.SumAsync(m => (decimal?)m.Costo) ?? 0m;
+            var contratosEnPeriodo = await db.Contrato.AsNoTracking()
+                .Where(c => c.FechaCreacion >= desde && c.FechaCreacion < hastaExclusivo)
+                .Select(c => c.IdContrato)
+                .ToListAsync();
 
-            mantenimientosPorVehiculo = await mantenimientos
-                .GroupBy(m => new { m.IdVehiculo, m.IdVehiculoNavigation.Matricula })
-                .Select(g => new ResumenMonto(g.Key.Matricula, g.Count(), g.Sum(m => m.Costo)))
-                .OrderByDescending(x => x.Monto).ToListAsync();
+            contratosSaldo = await db.VwSaldoContrato.AsNoTracking()
+                .Where(s => s.Saldo.HasValue && s.Saldo.Value > 0m &&
+                    contratosEnPeriodo.Contains(s.IdContrato))
+                .Select(s => new SaldoContratoFila
+                {
+                    IdContrato = s.IdContrato,
+                    TotalAlquiler = s.TotalAlquiler,
+                    TotalCargos = s.TotalCargos,
+                    TotalPagado = s.TotalPagado,
+                    Saldo = s.Saldo
+                })
+                .OrderByDescending(s => s.Saldo)
+                .ToListAsync();
+
+            var vehiculosAgrupados = await contratosPeriodo
+                .GroupBy(c => new
+                {
+                    c.IdVehiculo,
+                    c.IdVehiculoNavigation.Matricula,
+                    c.IdVehiculoNavigation.Marca,
+                    c.IdVehiculoNavigation.Modelo
+                })
+                .Select(g => new
+                {
+                    g.Key.Matricula,
+                    g.Key.Marca,
+                    g.Key.Modelo,
+                    Cantidad = g.Count()
+                })
+                .OrderByDescending(fila => fila.Cantidad)
+                .ThenBy(fila => fila.Matricula)
+                .ToListAsync();
+            vehiculosMasAlquilados = vehiculosAgrupados
+                .Select(fila => new VehiculoAlquilerFila
+                {
+                    Matricula = fila.Matricula,
+                    Marca = fila.Marca,
+                    Modelo = fila.Modelo,
+                    Cantidad = fila.Cantidad
+                })
+                .ToList();
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            Logger.LogError(ex, "No se pudieron cargar los reportes para el período {FechaInicio} - {FechaFin}.",
+                fechaInicio.Date, fechaFin.Date);
             error = "No se pudieron cargar los reportes. Verifica la conexión y los datos.";
         }
         finally
         {
             cargando = false;
         }
+    }
+
+    private sealed class Conteo
+    {
+        public Conteo(string nombre, int cantidad, decimal monto = 0m)
+        {
+            Nombre = nombre;
+            Cantidad = cantidad;
+            Monto = monto;
+        }
+
+        public string Nombre { get; }
+        public int Cantidad { get; }
+        public decimal Monto { get; }
+    }
+
+    private sealed class SaldoContratoFila
+    {
+        public int IdContrato { get; set; }
+        public decimal TotalAlquiler { get; set; }
+        public decimal TotalCargos { get; set; }
+        public decimal TotalPagado { get; set; }
+        public decimal? Saldo { get; set; }
+    }
+
+    private sealed class ContratoDetalleFila
+    {
+        public int IdContrato { get; set; }
+        public string Cliente { get; set; } = "";
+        public string Matricula { get; set; } = "";
+        public string Vehiculo { get; set; } = "";
+        public DateTime FechaInicio { get; set; }
+        public string UsuarioRegistro { get; set; } = "";
+        public decimal TotalAlquiler { get; set; }
+        public string Estado { get; set; } = "";
+    }
+
+    private sealed class VehiculoAlquilerFila
+    {
+        public string Matricula { get; set; } = "";
+        public string Marca { get; set; } = "";
+        public string Modelo { get; set; } = "";
+        public int Cantidad { get; set; }
     }
 }

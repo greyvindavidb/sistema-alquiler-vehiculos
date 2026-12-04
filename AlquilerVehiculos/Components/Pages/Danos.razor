@@ -10,99 +10,125 @@
 
 <PageTitle>Consulta de daños</PageTitle>
 
-<h1>Gestión de daños</h1>
-<p>Consulta de los daños registrados durante la devolución de vehículos.</p>
-
-@if (!string.IsNullOrWhiteSpace(error))
-{
-    <div class="alert alert-danger">@error</div>
-}
-
-@if (cargando)
-{
-    <p>Cargando información...</p>
-}
-else
-{
-    <div class="card mb-4">
-        <div class="card-body">
-            <h5>Resumen de daños</h5>
-            <p>Daños registrados: @danos.Count</p>
-            <p>
-                Costo total de daños:
-                <strong>RD$ @totalDanos.ToString("N2")</strong>
-            </p>
-            <p>
-                Cargos generados:
-                <strong>@danos.Count(d => d.IdCargo.HasValue)</strong>
-            </p>
-        </div>
+<div class="container-fluid py-4">
+    <div class="mb-4">
+        <h1 class="h3 fw-bold mb-1">
+            <i class="bi bi-car-front-fill text-primary me-2"></i>Gestión de daños
+        </h1>
+        <p class="text-secondary mb-0">Consulta de los daños registrados durante la devolución de vehículos.</p>
     </div>
 
-    <h5>Daños registrados</h5>
-
-    @if (danos.Count == 0)
+    @if (!string.IsNullOrWhiteSpace(error))
     {
-        <div class="alert alert-info">
-            Todavía no hay daños registrados.
+        <div class="alert alert-danger shadow-sm border-0" role="alert">@error</div>
+    }
+
+    @if (cargando)
+    {
+        <div class="d-flex align-items-center gap-2 text-secondary py-3">
+            <span class="spinner-border spinner-border-sm text-primary" role="status">
+                <span class="visually-hidden">Cargando...</span>
+            </span>
+            Cargando información...
         </div>
     }
     else
     {
-        <div class="table-responsive">
-            <table class="table table-striped table-hover">
-                <thead>
-                    <tr>
-                        <th>ID daño</th>
-                        <th>N.º contrato</th>
-                        <th>Cliente</th>
-                        <th>Vehículo</th>
-                        <th>Descripción</th>
-                        <th>Costo</th>
-                        <th>Usuario</th>
-                        <th>Fecha</th>
-                        <th>Cargo</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var dano in danos)
-                    {
-                        <tr @key="dano.IdDano">
-                            <td>@dano.IdDano</td>
-                            <td>#@dano.IdContrato</td>
-                            <td>
-                                @dano.IdContratoNavigation.IdClienteNavigation.Nombre
-                                @dano.IdContratoNavigation.IdClienteNavigation.Apellido
-                            </td>
-                            <td>
-                                @dano.IdContratoNavigation.IdVehiculoNavigation.Marca
-                                @dano.IdContratoNavigation.IdVehiculoNavigation.Modelo
-                            </td>
-                            <td>@dano.Descripcion</td>
-                            <td>RD$ @dano.Costo.ToString("N2")</td>
-                            <td>@dano.IdUsuarioNavigation.NombreCompleto</td>
-                            <td>@dano.FechaRegistro.ToString("dd/MM/yyyy HH:mm")</td>
-                            <td>
-                                @if (dano.IdCargo.HasValue)
-                                {
-                                    <span class="badge bg-success">
-                                        Generado
-                                    </span>
-                                }
-                                else
-                                {
-                                    <span class="badge bg-secondary">
-                                        No generado
-                                    </span>
-                                }
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
+        <div class="card border-0 shadow-sm rounded-3 mb-4">
+            <div class="card-body p-4">
+                <h2 class="h5 fw-bold mb-3">
+                    <i class="bi bi-bar-chart-line text-primary me-2"></i>Resumen de daños
+                </h2>
+                <div class="row g-3">
+                    <div class="col-12 col-md-4">
+                        <div class="rounded-3 bg-light p-3 h-100">
+                            <div class="small text-secondary">Daños registrados</div>
+                            <strong class="fs-5">@danos.Count</strong>
+                        </div>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <div class="rounded-3 bg-light p-3 h-100">
+                            <div class="small text-secondary">Costo total de daños</div>
+                            <strong class="fs-5">RD$ @totalDanos.ToString("N2")</strong>
+                        </div>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <div class="rounded-3 bg-light p-3 h-100">
+                            <div class="small text-secondary">Cargos generados</div>
+                            <strong class="fs-5">@danos.Count(d => d.IdCargo.HasValue)</strong>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm rounded-3">
+            <div class="card-header bg-white border-0 px-4 pt-4">
+                <h2 class="h5 fw-bold mb-1">
+                    <i class="bi bi-card-list text-primary me-2"></i>Daños registrados
+                </h2>
+                <p class="text-secondary small mb-0">Historial de daños detectados durante la devolución.</p>
+            </div>
+            @if (danos.Count == 0)
+            {
+                <div class="card-body text-secondary">Todavía no hay daños registrados.</div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th class="px-4">N.º contrato</th>
+                                <th>Cliente</th>
+                                <th>Vehículo</th>
+                                <th>Descripción</th>
+                                <th>Costo</th>
+                                <th>Usuario</th>
+                                <th>Fecha</th>
+                                <th>Cargo</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var dano in danos)
+                            {
+                                <tr @key="dano.IdDano">
+                                    <td class="px-4">#@dano.IdContrato</td>
+                                    <td>
+                                        @dano.IdContratoNavigation.IdClienteNavigation.Nombre
+                                        @dano.IdContratoNavigation.IdClienteNavigation.Apellido
+                                    </td>
+                                    <td>
+                                        @dano.IdContratoNavigation.IdVehiculoNavigation.Marca
+                                        @dano.IdContratoNavigation.IdVehiculoNavigation.Modelo
+                                    </td>
+                                    <td>@dano.Descripcion</td>
+                                    <td>RD$ @dano.Costo.ToString("N2")</td>
+                                    <td>@dano.IdUsuarioNavigation.NombreCompleto</td>
+                                    <td>@dano.FechaRegistro.ToString("dd/MM/yyyy HH:mm")</td>
+                                    <td>
+                                        @if (dano.IdCargo.HasValue)
+                                        {
+                                            <span class="badge bg-success">
+                                                Generado
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-secondary">
+                                                No generado
+                                            </span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
         </div>
     }
-}
+</div>
 
 @code {
     private List<Dano> danos = new();

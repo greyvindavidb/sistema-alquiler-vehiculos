@@ -1,0 +1,175 @@
+@page "/auditoria"
+@rendermode InteractiveServer
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Administrador")]
+
+@using Microsoft.EntityFrameworkCore
+@using AlquilerVehiculos.Data
+@inject IDbContextFactory<AlquilerDbContext> DbFactory
+
+<PageTitle>Auditoría</PageTitle>
+
+<div class="container-fluid py-4">
+    <div class="mb-4">
+        <h1 class="h3 fw-bold mb-1">
+            <i class="bi bi-shield-lock-fill text-primary me-2"></i>
+            Auditoría
+        </h1>
+        <p class="text-secondary mb-0">
+            Consulta de registros inmutables. Estos registros no pueden modificarse ni eliminarse.
+        </p>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-body">
+            <div class="row g-3 align-items-end">
+                <div class="col-12 col-md-3">
+                    <label class="form-label fw-semibold" for="usuarioFiltro">Usuario</label>
+                    <InputText id="usuarioFiltro" class="form-control" @bind-Value="usuarioFiltro" />
+                </div>
+                <div class="col-12 col-md-3">
+                    <label class="form-label fw-semibold" for="tablaFiltro">Tabla</label>
+                    <InputText id="tablaFiltro" class="form-control" @bind-Value="tablaFiltro" />
+                </div>
+                <div class="col-12 col-md-2">
+                    <label class="form-label fw-semibold" for="fechaInicio">Desde</label>
+                    <InputDate id="fechaInicio" class="form-control" @bind-Value="fechaInicio" />
+                </div>
+                <div class="col-12 col-md-2">
+                    <label class="form-label fw-semibold" for="fechaFin">Hasta</label>
+                    <InputDate id="fechaFin" class="form-control" @bind-Value="fechaFin" />
+                </div>
+                <div class="col-12 col-md-2">
+                    <button class="btn btn-primary w-100" disabled="@cargando" @onclick="ConsultarAsync">
+                        @(cargando ? "Consultando..." : "Consultar")
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(error))
+    {
+        <div class="alert alert-danger">@error</div>
+    }
+    else if (cargando)
+    {
+        <p>Cargando auditoría...</p>
+    }
+    else
+    {
+        <div class="card border-0 shadow-sm">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Usuario</th>
+                            <th>Acción</th>
+                            <th>Módulo</th>
+                            <th>Fecha</th>
+                            <th>Descripción</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var fila in registros)
+                        {
+                            <tr>
+                                <td>@(fila.Usuario ?? "-")</td>
+                                <td>@fila.Accion</td>
+                                <td>@fila.TablaAfectada</td>
+                                <td class="px-3">@fila.FechaHora.ToString("g")</td>
+                                <td>@(fila.Descripcion ?? "-")</td>
+                            </tr>
+                        }
+                        @if (registros.Count == 0)
+                        {
+                            <tr><td colspan="5" class="px-3 text-secondary">No hay registros para los filtros seleccionados.</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private string usuarioFiltro = "";
+    private string tablaFiltro = "";
+    private DateTime fechaInicio = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private DateTime fechaFin = DateTime.Today;
+    private bool cargando = true;
+    private string? error;
+    private List<AuditoriaFila> registros = new();
+
+    protected override async Task OnInitializedAsync() => await ConsultarAsync();
+
+    private async Task ConsultarAsync()
+    {
+        error = null;
+        cargando = true;
+
+        try
+        {
+            if (fechaFin.Date < fechaInicio.Date)
+            {
+                error = "La fecha final no puede ser anterior a la fecha inicial.";
+                return;
+            }
+
+            var desde = fechaInicio.Date;
+            var hastaExclusivo = fechaFin.Date.AddDays(1);
+            var usuario = usuarioFiltro.Trim();
+            var tabla = tablaFiltro.Trim();
+
+            await using var db = await DbFactory.CreateDbContextAsync();
+            var consulta = db.Auditoria.AsNoTracking()
+                .Where(a => a.FechaHora >= desde && a.FechaHora < hastaExclusivo);
+
+            if (!string.IsNullOrEmpty(usuario))
+            {
+                consulta = consulta.Where(a =>
+                    a.IdUsuarioNavigation != null &&
+                    (a.IdUsuarioNavigation.NombreUsuario.Contains(usuario) ||
+                     a.IdUsuarioNavigation.NombreCompleto.Contains(usuario)));
+            }
+
+            if (!string.IsNullOrEmpty(tabla))
+            {
+                consulta = consulta.Where(a => a.TablaAfectada.Contains(tabla));
+            }
+
+            registros = await consulta
+                .OrderByDescending(a => a.FechaHora)
+                .Select(a => new AuditoriaFila
+                {
+                    FechaHora = a.FechaHora,
+                    Usuario = a.IdUsuarioNavigation == null
+                        ? null
+                        : a.IdUsuarioNavigation.NombreUsuario,
+                    Accion = a.Accion,
+                    TablaAfectada = a.TablaAfectada,
+                    IdRegistro = a.IdRegistro,
+                    Descripcion = a.Descripcion
+                })
+                .Take(500)
+                .ToListAsync();
+        }
+        catch (Exception)
+        {
+            error = "No se pudo consultar la auditoría.";
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+
+    private sealed class AuditoriaFila
+    {
+        public DateTime FechaHora { get; set; }
+        public string? Usuario { get; set; }
+        public string Accion { get; set; } = "";
+        public string TablaAfectada { get; set; } = "";
+        public string? IdRegistro { get; set; }
+        public string? Descripcion { get; set; }
+    }
+}

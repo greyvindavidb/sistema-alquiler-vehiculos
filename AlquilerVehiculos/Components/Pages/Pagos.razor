@@ -73,13 +73,15 @@
                     <p class="text-secondary small mb-4">
                         Registra un abono recibido del cliente. Las aplicaciones de depósitos se registran desde el módulo Depósitos, no aquí.
                     </p>
-                    <EditForm Model="@nuevo" OnValidSubmit="GuardarPago">
+                    <EditForm Model="@nuevo" OnValidSubmit="GuardarPago" FormName="FormularioPago">
                         <DataAnnotationsValidator />
-                        <ValidationSummary />
                         <div class="row g-3">
                             <div class="col-lg-6">
                                 <label class="form-label fw-semibold">Contrato *</label>
-                                <InputSelect class="form-select" @bind-Value="nuevo.IdContrato">
+                                <InputSelect class="form-select"
+                                             @bind-Value="nuevo.IdContrato"
+                                             @bind-Value:after="ActualizarSaldoSeleccionadoAsync"
+                                             disabled="@actualizandoSaldoSeleccionado">
                                     <option value="0">Seleccione un contrato</option>
                                     @foreach (var contrato in contratos.Where(c => SaldoActual(c.IdContrato) > 0))
                                     {
@@ -91,8 +93,19 @@
                                 <ValidationMessage For="@(() => nuevo.IdContrato)" />
                                 @if (nuevo.IdContrato > 0)
                                 {
-                                    <div class="small text-secondary mt-2">
-                                        Saldo pendiente: <strong class="text-dark">RD$ @SaldoActual(nuevo.IdContrato).ToString("N2")</strong>
+                                    <div class="row g-2 mt-2">
+                                        <div class="col-12 col-sm-4">
+                                            <div class="small text-secondary">Saldo total pendiente</div>
+                                            <strong class="text-dark">@FormatoSaldo(desgloseSaldoSeleccionado?.SaldoTotal)</strong>
+                                        </div>
+                                        <div class="col-12 col-sm-4">
+                                            <div class="small text-secondary">Cargos adicionales pendientes</div>
+                                            <strong class="text-dark">@FormatoSaldo(desgloseSaldoSeleccionado?.CargosPendientes)</strong>
+                                        </div>
+                                        <div class="col-12 col-sm-4">
+                                            <div class="small text-secondary">Alquiler pendiente</div>
+                                            <strong class="text-dark">@FormatoSaldo(desgloseSaldoSeleccionado?.AlquilerPendiente)</strong>
+                                        </div>
                                     </div>
                                 }
                             </div>
@@ -109,7 +122,8 @@
                             </div>
                             <div class="col-lg-6">
                                 <label class="form-label fw-semibold">Monto recibido (RD$) *</label>
-                                <InputNumber class="form-control" @bind-Value="nuevo.Monto" min="0.01" step="0.01" />
+                                <InputNumber class="form-control" @bind-Value="nuevo.Monto" min="0.01" step="0.01"
+                                             ParsingErrorMessage="Indica un monto válido mayor que cero." />
                                 <ValidationMessage For="@(() => nuevo.Monto)" />
                             </div>
                             <div class="col-lg-6">
@@ -120,10 +134,12 @@
                             </div>
                         </div>
                         <div class="d-flex flex-wrap gap-2 mt-4">
-                            <button type="submit" class="btn btn-primary" disabled="@guardando">
+                            <button type="submit" class="btn btn-primary"
+                                    disabled="@(guardando || actualizandoSaldoSeleccionado)">
                                 <i class="bi bi-check-circle me-1"></i>@(guardando ? "Guardando..." : "Guardar pago")
                             </button>
-                            <button type="button" class="btn btn-outline-secondary" @onclick="Cancelar" disabled="@guardando">
+                            <button type="button" class="btn btn-outline-secondary" @onclick="Cancelar"
+                                    disabled="@(guardando || actualizandoSaldoSeleccionado)">
                                 Cancelar
                             </button>
                         </div>
@@ -193,7 +209,7 @@
                         <label class="form-label fw-semibold">Filtrar por contrato</label>
                         <InputSelect class="form-select" @bind-Value="filtroContrato">
                             <option value="0">Todos los contratos</option>
-                            @foreach (var contrato in contratos)
+                            @foreach (var contrato in ContratosConPagos)
                             {
                                 <option value="@contrato.IdContrato">
                                     Contrato #@contrato.IdContrato
@@ -284,8 +300,10 @@
     private bool autenticado;
     private bool guardando;
     private bool mostrarNuevo;
+    private bool actualizandoSaldoSeleccionado;
     private int? idUsuarioActual;
     private int filtroContrato;
+    private DesgloseSaldoContrato? desgloseSaldoSeleccionado;
 
     private string filtroCliente = string.Empty;
 
@@ -320,6 +338,8 @@
         pagos.Where(p =>
             (filtroContrato == 0 || p.IdContrato == filtroContrato) &&
             CoincideCliente(p.IdContrato));
+    private IEnumerable<Contrato> ContratosConPagos =>
+        contratos.Where(c => pagos.Any(p => p.IdContrato == c.IdContrato));
     private decimal TotalPagosFiltrados => PagosFiltrados.Sum(p => p.Monto);
     private decimal TotalAplicacionesFiltradas => PagosFiltrados.Where(EsAplicacionDeposito).Sum(p => p.Monto);
     private decimal TotalSaldoPendiente => saldos.Values
@@ -388,23 +408,86 @@
         }
     }
 
-    private void NuevoPago()
+    private async Task NuevoPago()
     {
         error = null;
         mensaje = null;
+        desgloseSaldoSeleccionado = null;
         nuevo = new PagoFormulario
         {
             IdContrato = filtroContrato != 0 && SaldoActual(filtroContrato) > 0m ? filtroContrato : 0,
             Concepto = "Abono de alquiler"
         };
         mostrarNuevo = true;
+
+        if (nuevo.IdContrato > 0)
+            await ActualizarSaldoSeleccionadoAsync();
     }
+
+    private async Task ActualizarSaldoSeleccionadoAsync()
+    {
+        error = null;
+        desgloseSaldoSeleccionado = null;
+
+        if (nuevo.IdContrato <= 0)
+            return;
+
+        actualizandoSaldoSeleccionado = true;
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            desgloseSaldoSeleccionado =
+                await ObtenerDesgloseSaldoAsync(db, nuevo.IdContrato);
+
+            if (desgloseSaldoSeleccionado is null)
+                error = "No se encontró el saldo del contrato seleccionado.";
+        }
+        catch (Exception)
+        {
+            error = "No fue posible actualizar el saldo del contrato. Inténtalo nuevamente.";
+        }
+        finally
+        {
+            actualizandoSaldoSeleccionado = false;
+        }
+    }
+
+    private static async Task<DesgloseSaldoContrato?> ObtenerDesgloseSaldoAsync(
+        AlquilerDbContext db, int idContrato)
+    {
+        var resumen = await db.VwSaldoContrato.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.IdContrato == idContrato);
+        if (resumen is null || !resumen.Saldo.HasValue)
+            return null;
+
+        var montoAplicado = await db.Deposito.AsNoTracking()
+            .Where(d => d.IdContrato == idContrato)
+            .SumAsync(d => (decimal?)d.MontoAplicado) ?? 0m;
+
+        var saldoTotal = Math.Max(0m, resumen.Saldo.Value);
+        var cargosSinCubrir = Math.Max(0m, resumen.TotalCargos - montoAplicado);
+        var cargosPendientes = Math.Min(saldoTotal, cargosSinCubrir);
+        var alquilerPendiente = saldoTotal - cargosPendientes;
+
+        return new DesgloseSaldoContrato(
+            saldoTotal,
+            cargosPendientes,
+            alquilerPendiente);
+    }
+
+    private string FormatoSaldo(decimal? saldo) =>
+        actualizandoSaldoSeleccionado
+            ? "Actualizando..."
+            : saldo.HasValue
+                ? $"RD$ {saldo.Value:N2}"
+                : "No disponible";
 
     private void Cancelar()
     {
         mostrarNuevo = false;
         error = null;
         mensaje = null;
+        desgloseSaldoSeleccionado = null;
     }
 
     private async Task GuardarPago()
@@ -451,19 +534,18 @@
                 return;
             }
 
-            var saldo = await db.VwSaldoContrato.AsNoTracking()
-                .Where(s => s.IdContrato == nuevo.IdContrato)
-                .Select(s => s.Saldo)
-                .FirstOrDefaultAsync();
+            desgloseSaldoSeleccionado =
+                await ObtenerDesgloseSaldoAsync(db, nuevo.IdContrato);
 
-            if (!saldo.HasValue || saldo.Value <= 0)
+            if (desgloseSaldoSeleccionado is null ||
+                desgloseSaldoSeleccionado.SaldoTotal <= 0)
             {
                 error = "El contrato no tiene saldo pendiente.";
                 return;
             }
-            if (nuevo.Monto > saldo.Value)
+            if (nuevo.Monto > desgloseSaldoSeleccionado.SaldoTotal)
             {
-                error = $"El monto supera el saldo pendiente de RD$ {saldo.Value:N2}.";
+                error = $"El monto supera el saldo pendiente de RD$ {desgloseSaldoSeleccionado.SaldoTotal:N2}.";
                 return;
             }
 
@@ -524,4 +606,9 @@
         [StringLength(100, ErrorMessage = "El concepto admite hasta 100 caracteres.")]
         public string? Concepto { get; set; }
     }
+
+    private sealed record DesgloseSaldoContrato(
+        decimal SaldoTotal,
+        decimal CargosPendientes,
+        decimal AlquilerPendiente);
 }

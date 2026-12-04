@@ -77,7 +77,9 @@
                         <div class="row g-3">
                             <div class="col-lg-6">
                                 <label class="form-label fw-semibold">Contrato *</label>
-                                <InputSelect class="form-select" @bind-Value="nuevo.IdContrato">
+                                <select class="form-select"
+                                        value="@nuevo.IdContrato"
+                                        @onchange="CambiarContrato">
                                     <option value="0">Seleccione un contrato</option>
                                     @foreach (var contrato in contratos.Where(c => c.Estado == "abierto" && !depositos.Any(d => d.IdContrato == c.IdContrato)))
                                     {
@@ -85,7 +87,7 @@
                                             #@contrato.IdContrato — @contrato.IdClienteNavigation.Nombre @contrato.IdClienteNavigation.Apellido — @contrato.IdVehiculoNavigation.Matricula
                                         </option>
                                     }
-                                </InputSelect>
+                                </select>
                                 <ValidationMessage For="@(() => nuevo.IdContrato)" />
                             </div>
                             <div class="col-lg-6">
@@ -100,8 +102,18 @@
                                 <ValidationMessage For="@(() => nuevo.IdMetodoPago)" />
                             </div>
                             <div class="col-lg-6">
-                                <label class="form-label fw-semibold">Monto de la garantía (RD$) *</label>
-                                <InputNumber class="form-control" @bind-Value="nuevo.Monto" min="0.01" step="0.01" />
+                                <label class="form-label fw-semibold">Monto de la garantía (20% del alquiler) *</label>
+                                <InputNumber class="form-control" @bind-Value="nuevo.Monto" min="0.01" step="0.01" readonly />
+                                @if (TotalAlquilerSeleccionado.HasValue)
+                                {
+                                    <small class="form-text">
+                                        20% de RD$ @TotalAlquilerSeleccionado.Value.ToString("N2").
+                                    </small>
+                                }
+                                else
+                                {
+                                    <small class="form-text">Se calcula al seleccionar un contrato.</small>
+                                }
                                 <ValidationMessage For="@(() => nuevo.Monto)" />
                             </div>
                             <div class="col-lg-6">
@@ -208,7 +220,7 @@
                         <label class="form-label fw-semibold">Filtrar por contrato</label>
                         <InputSelect class="form-select" @bind-Value="filtroContrato">
                             <option value="0">Todos los contratos</option>
-                            @foreach (var contrato in contratos)
+                            @foreach (var contrato in ContratosConDepositos)
                             {
                                 <option value="@contrato.IdContrato">Contrato #@contrato.IdContrato</option>
                             }
@@ -312,6 +324,14 @@
     private bool HayContratosElegibles => contratos.Any(c =>
         c.Estado == "abierto" && !depositos.Any(d => d.IdContrato == c.IdContrato));
 
+    private IEnumerable<Contrato> ContratosConDepositos =>
+        contratos.Where(c => depositos.Any(d => d.IdContrato == c.IdContrato));
+
+    private const decimal PorcentajeGarantia = 0.20m;
+
+    private decimal? TotalAlquilerSeleccionado =>
+        contratos.FirstOrDefault(c => c.IdContrato == nuevo.IdContrato)?.TotalAlquiler;
+
     // El filtro se aplica al historial completo: un cliente puede tener varios contratos.
     // La búsqueda ignora mayúsculas y tildes y se actualiza mientras se escribe.
     private static readonly CompareInfo ComparadorNombres = CultureInfo.GetCultureInfo("es-DO").CompareInfo;
@@ -404,6 +424,21 @@
         mostrarNuevo = true;
     }
 
+    private void CambiarContrato(ChangeEventArgs args)
+    {
+        if (!int.TryParse(args.Value?.ToString(), out var idContrato))
+        {
+            idContrato = 0;
+        }
+
+        nuevo.IdContrato = idContrato;
+        var contrato = contratos.FirstOrDefault(c => c.IdContrato == idContrato);
+        nuevo.Monto = contrato is null ? 0m : CalcularMontoGarantia(contrato.TotalAlquiler);
+    }
+
+    private static decimal CalcularMontoGarantia(decimal totalAlquiler) =>
+        Math.Round(totalAlquiler * PorcentajeGarantia, 2, MidpointRounding.AwayFromZero);
+
     private void PrepararAplicacion(int id)
     {
         CancelarFormularios();
@@ -430,12 +465,6 @@
         mensaje = null;
         try
         {
-            if (nuevo.Monto <= 0 || nuevo.Monto > 99999999.99m)
-            {
-                error = "El monto debe estar entre RD$ 0.01 y RD$ 99,999,999.99.";
-                return;
-            }
-
             await using var db = await DbFactory.CreateDbContextAsync();
             await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
 
@@ -443,6 +472,12 @@
             if (contrato is null || contrato.Estado != "abierto")
             {
                 error = "Selecciona un contrato abierto válido.";
+                return;
+            }
+            var montoGarantiaCalculado = CalcularMontoGarantia(contrato.TotalAlquiler);
+            if (montoGarantiaCalculado <= 0 || montoGarantiaCalculado > 99999999.99m)
+            {
+                error = "El monto calculado de la garantía debe estar entre RD$ 0.01 y RD$ 99,999,999.99.";
                 return;
             }
             if (await db.Deposito.AnyAsync(d => d.IdContrato == nuevo.IdContrato))
@@ -460,7 +495,7 @@
             {
                 IdContrato = nuevo.IdContrato,
                 IdMetodoPago = nuevo.IdMetodoPago,
-                Monto = nuevo.Monto,
+                Monto = montoGarantiaCalculado,
                 MontoAplicado = 0m,
                 Estado = "retenido",
                 Fecha = DateTime.Now,
