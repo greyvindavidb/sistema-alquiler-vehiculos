@@ -1,8 +1,10 @@
 @page "/cargos"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@implements IDisposable
 
 @using System.ComponentModel.DataAnnotations
+@using System.Globalization
 @using System.Security.Claims
 @using AlquilerVehiculos.Data
 @using AlquilerVehiculos.Models
@@ -143,7 +145,7 @@
                                 <i class="bi bi-check-circle me-2"></i>@(guardando ? "Guardando..." : "Guardar cargo")
                             </button>
                             <button type="button" class="btn btn-outline-secondary" disabled="@guardando"
-                                    @onclick="CancelarCargo">Cancelar</button>
+                                    @onclick="CancelarCargo"><i class="bi bi-x-circle me-1"></i>Cancelar</button>
                         </div>
                     </EditForm>
                 </div>
@@ -202,10 +204,11 @@
                             </div>
                             <div class="d-flex flex-wrap gap-2 mt-3 mb-4">
                                 <button class="btn btn-primary" type="submit" disabled="@guardando">
+                                    <i class="bi bi-floppy me-1"></i>
                                     @(guardando ? "Guardando..." : "Guardar tipo")
                                 </button>
                                 <button class="btn btn-outline-secondary" type="button"
-                                        disabled="@guardando" @onclick="CancelarTipo">Cancelar</button>
+                                        disabled="@guardando" @onclick="CancelarTipo"><i class="bi bi-x-circle me-1"></i>Cancelar</button>
                             </div>
                         </EditForm>
                     }
@@ -235,9 +238,10 @@
                                         </td>
                                         <td class="text-end text-nowrap">
                                             <button class="btn btn-sm btn-outline-primary me-1" disabled="@guardando"
-                                                    @onclick="() => EditarTipo(tipo.IdTipoCargo)">Editar</button>
+                                                    @onclick="() => EditarTipo(tipo.IdTipoCargo)"><i class="bi bi-pencil-square me-1"></i>Editar</button>
                                             <button class="btn btn-sm btn-outline-secondary" disabled="@guardando"
                                                     @onclick="() => CambiarEstadoTipo(tipo.IdTipoCargo)">
+                                                <i class="bi @(tipo.Activo ? "bi-toggle-off" : "bi-toggle-on") me-1"></i>
                                                 @(tipo.Activo ? "Desactivar" : "Activar")
                                             </button>
                                         </td>
@@ -260,24 +264,37 @@
                         <p class="text-secondary small mb-0">Historial de cargos y sus contratos asociados.</p>
                     </div>
                     <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-2">
-                        Total: @cargos.Count
+                        Total: @CargosFiltrados.Count()
                     </span>
                 </div>
-                <div class="row mt-3">
-                    <div class="col-lg-5">
-                        <label class="form-label small fw-semibold" for="filtro-contrato">Filtrar por contrato</label>
-                        <select id="filtro-contrato" class="form-select" @bind="filtroContrato">
-                            <option value="0">Todos los contratos</option>
-                            @foreach (var contrato in contratos)
-                            {
-                                <option value="@contrato.IdContrato">Contrato #@contrato.IdContrato</option>
-                            }
-                        </select>
+                <div class="row g-3 align-items-end mt-3">
+                    <div class="col-md-8 col-lg-6">
+                        <label class="form-label fw-semibold" for="buscar-cargo">Buscar por cédula, nombre o número de contrato</label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-white"><i class="bi bi-search text-secondary"></i></span>
+                            <input id="buscar-cargo" type="search" class="form-control"
+                                   placeholder="Cédula, nombre o número de contrato..."
+                                   @bind="busquedaIngresada"
+                                   @bind:event="oninput"
+                                   @bind:after="ProgramarBusqueda" />
+                        </div>
+                    </div>
+                    <div class="col-md-auto">
+                        <button type="button"
+                                class="btn @(TodosLosContratosSeleccionado ? "btn-primary" : "btn-outline-primary")"
+                                aria-pressed="@TodosLosContratosSeleccionado"
+                                title="Mostrar cargos de todos los contratos"
+                                @onclick="MostrarTodosLosContratos">
+                            <i class="bi bi-list-ul me-2"></i>Todos
+                        </button>
+                    </div>
+                    <div class="col-12">
+                        <small class="form-text">Los resultados se actualizan mientras escribes.</small>
                     </div>
                 </div>
             </div>
             <div class="card-body p-0">
-                @if (!cargos.Any(c => filtroContrato == 0 || c.IdContrato == filtroContrato))
+                @if (!CargosFiltrados.Any())
                 {
                     <div class="alert alert-info m-3">No hay cargos registrados para el filtro seleccionado.</div>
                 }
@@ -295,7 +312,7 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                @foreach (var cargo in cargos.Where(c => filtroContrato == 0 || c.IdContrato == filtroContrato))
+                                @foreach (var cargo in CargosPaginados)
                                 {
                                     <tr @key="cargo.IdCargo">
                                         <td class="fw-semibold">#@cargo.IdContrato</td>
@@ -308,14 +325,32 @@
                             </tbody>
                             <tfoot class="table-light">
                                 <tr>
-                                    <th colspan="4" class="text-end">Total de cargos mostrados:</th>
-                                    <th class="text-end">@cargos.Where(c => filtroContrato == 0 || c.IdContrato == filtroContrato).Sum(c => c.Monto).ToString("N2")</th>
+                                    <th colspan="4" class="text-end">Total de cargos:</th>
+                                    <th class="text-end">@CargosFiltrados.Sum(c => c.Monto).ToString("N2")</th>
                                 </tr>
                             </tfoot>
                         </table>
                     </div>
                 }
             </div>
+            @if (CargosFiltrados.Count() > RegistrosPorPagina)
+            {
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 px-4 py-3 border-top">
+                    <small class="text-secondary">Página <strong>@paginaActualCargos</strong> de <strong>@TotalPaginasCargos</strong> · <strong>@CargosFiltrados.Count()</strong> cargos</small>
+                    <div class="btn-group" role="group" aria-label="Paginación de cargos">
+                        <button type="button" class="btn btn-outline-primary"
+                                @onclick="PaginaAnteriorCargos" disabled="@(paginaActualCargos <= 1)">
+                            <i class="bi bi-chevron-left me-1"></i>
+                            Anterior
+                        </button>
+                        <button type="button" class="btn btn-outline-primary"
+                                @onclick="PaginaSiguienteCargos" disabled="@(paginaActualCargos >= TotalPaginasCargos)">
+                            Siguiente
+                            <i class="bi bi-chevron-right ms-1"></i>
+                        </button>
+                    </div>
+                </div>
+            }
         </div>
     }
 </div>
@@ -337,10 +372,106 @@
     private bool mostrarCatalogo;
     private bool mostrarFormularioTipo;
     private int tipoEditandoId;
-    private int filtroContrato;
+    private string busquedaIngresada = string.Empty;
+    private string filtroCargos = string.Empty;
+    private CancellationTokenSource? busquedaCts;
+    private const int RegistrosPorPagina = 15;
+    private int paginaActualCargos = 1;
     private int? usuarioActualId;
     private string? mensaje;
     private string? error;
+
+    private bool TodosLosContratosSeleccionado => string.IsNullOrWhiteSpace(filtroCargos);
+
+    private static readonly CompareInfo ComparadorNombres =
+        CultureInfo.GetCultureInfo("es-DO").CompareInfo;
+
+    private IEnumerable<Cargo> CargosFiltrados => cargos.Where(CoincideFiltro);
+    private int TotalPaginasCargos =>
+        Math.Max(1, (int)Math.Ceiling(CargosFiltrados.Count() / (double)RegistrosPorPagina));
+    private IEnumerable<Cargo> CargosPaginados =>
+        CargosFiltrados.Skip((paginaActualCargos - 1) * RegistrosPorPagina).Take(RegistrosPorPagina);
+
+    private bool CoincideFiltro(Cargo cargo)
+    {
+        if (string.IsNullOrWhiteSpace(filtroCargos))
+            return true;
+
+        var busqueda = filtroCargos.Trim();
+        if (busqueda.StartsWith("#", StringComparison.Ordinal))
+        {
+            var numeroContratoExacto = busqueda.Substring(1).Trim();
+            return int.TryParse(
+                numeroContratoExacto,
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out var idContratoExacto) &&
+                cargo.IdContrato == idContratoExacto;
+        }
+
+        var cedulaBuscada = busqueda.Replace("-", "").Replace(" ", "");
+        var coincideContrato = int.TryParse(
+            busqueda,
+            NumberStyles.None,
+            CultureInfo.InvariantCulture,
+            out var numeroContrato) &&
+            cargo.IdContrato == numeroContrato;
+        var contrato = contratos.FirstOrDefault(c => c.IdContrato == cargo.IdContrato);
+
+        return coincideContrato ||
+            (contrato is not null &&
+             (ComparadorNombres.IndexOf(
+                  $"{contrato.IdClienteNavigation.Nombre} {contrato.IdClienteNavigation.Apellido}",
+                  busqueda,
+                  CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0
+              ||
+              contrato.IdClienteNavigation.Documento
+                  .Replace("-", "").Replace(" ", "")
+                  .Contains(cedulaBuscada)));
+    }
+
+    private async Task ProgramarBusqueda()
+    {
+        busquedaCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        busquedaCts = cts;
+
+        try
+        {
+            await Task.Delay(300, cts.Token);
+            filtroCargos = busquedaIngresada.Trim();
+            paginaActualCargos = 1;
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            if (ReferenceEquals(busquedaCts, cts))
+                busquedaCts = null;
+
+            cts.Dispose();
+        }
+    }
+
+    private void MostrarTodosLosContratos()
+    {
+        busquedaCts?.Cancel();
+        busquedaIngresada = string.Empty;
+        filtroCargos = string.Empty;
+        paginaActualCargos = 1;
+    }
+
+    private void PaginaAnteriorCargos() =>
+        paginaActualCargos = Math.Max(1, paginaActualCargos - 1);
+
+    private void PaginaSiguienteCargos() =>
+        paginaActualCargos = Math.Min(TotalPaginasCargos, paginaActualCargos + 1);
+
+    public void Dispose()
+    {
+        busquedaCts?.Cancel();
+    }
 
     private bool TieneMontoFijo => tipos.FirstOrDefault(t => t.IdTipoCargo == formularioCargo.IdTipoCargo)?.MontoFijo.HasValue == true;
 
@@ -383,6 +514,7 @@
                 .Include(c => c.IdTipoCargoNavigation)
                 .OrderByDescending(c => c.Fecha)
                 .ThenByDescending(c => c.IdCargo).ToListAsync();
+            paginaActualCargos = Math.Min(paginaActualCargos, TotalPaginasCargos);
         }
         catch (Exception)
         {

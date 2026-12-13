@@ -1,6 +1,7 @@
 @page "/pagos"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@implements IDisposable
 
 @using System.ComponentModel.DataAnnotations
 @using System.Data
@@ -140,6 +141,7 @@
                             </button>
                             <button type="button" class="btn btn-outline-secondary" @onclick="Cancelar"
                                     disabled="@(guardando || actualizandoSaldoSeleccionado)">
+                                <i class="bi bi-x-circle me-1"></i>
                                 Cancelar
                             </button>
                         </div>
@@ -192,33 +194,32 @@
                     </span>
                 </div>
                 <div class="row g-3 align-items-end">
-                    <div class="col-md-6 col-lg-4">
-                        <label class="form-label fw-semibold">Buscar cliente</label>
+                    <div class="col-md-8 col-lg-6">
+                        <label class="form-label fw-semibold" for="buscar-pago">Buscar por cédula, nombre o número de contrato</label>
                         <div class="input-group">
-                            <span class="input-group-text bg-white">
-                                <i class="bi bi-search text-secondary"></i>
-                            </span>
-                            <input type="search" class="form-control"
-                                placeholder="Nombre, apellido o cédula..."
-                                @bind="filtroCliente"
-                                @bind:event="oninput" />
+                            <span class="input-group-text bg-white"><i class="bi bi-search text-secondary"></i></span>
+                            <input id="buscar-pago" type="search" class="form-control"
+                                   placeholder="Cédula, nombre o número de contrato..."
+                                   @bind="busquedaIngresada"
+                                   @bind:event="oninput"
+                                   @bind:after="ProgramarBusqueda" />
                         </div>
                     </div>
-
-                    <div class="col-md-6 col-lg-4">
-                        <label class="form-label fw-semibold">Filtrar por contrato</label>
-                        <InputSelect class="form-select" @bind-Value="filtroContrato">
-                            <option value="0">Todos los contratos</option>
-                            @foreach (var contrato in ContratosConPagos)
-                            {
-                                <option value="@contrato.IdContrato">
-                                    Contrato #@contrato.IdContrato
-                                </option>
-                            }
-                        </InputSelect>
+                    <div class="col-md-auto">
+                        <button type="button"
+                                class="btn @(TodosLosContratosSeleccionado ? "btn-primary" : "btn-outline-primary")"
+                                aria-pressed="@TodosLosContratosSeleccionado"
+                                title="Mostrar pagos de todos los contratos"
+                                @onclick="MostrarTodosLosContratos">
+                            <i class="bi bi-list-ul me-2"></i>Todos
+                        </button>
+                    </div>
+                    <div class="col-12">
+                        <small class="form-text">Los resultados se actualizan mientras escribes.</small>
                     </div>
                 </div>
-                @if (filtroContrato != 0 && saldos.TryGetValue(filtroContrato, out var resumen))
+                @if (ContratoExactoFiltro.HasValue &&
+                     saldos.TryGetValue(ContratoExactoFiltro.Value, out var resumen))
                 {
                     <div class="bg-light rounded-3 p-3 mt-3 small d-flex flex-wrap gap-3">
                         <span><strong>Alquiler:</strong> RD$ @resumen.TotalAlquiler.ToString("N2")</span>
@@ -251,7 +252,7 @@
                         }
                         else
                         {
-                            @foreach (var pago in PagosFiltrados)
+                            @foreach (var pago in PagosPaginados)
                             {
                                 <tr @key="pago.IdPago">
                                     <td class="ps-4">
@@ -283,6 +284,24 @@
                     </tbody>
                 </table>
             </div>
+            @if (PagosFiltrados.Count() > RegistrosPorPagina)
+            {
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 px-4 py-3 border-top">
+                    <small class="text-secondary">Página <strong>@paginaActualPagos</strong> de <strong>@TotalPaginasPagos</strong> · <strong>@PagosFiltrados.Count()</strong> pagos</small>
+                    <div class="btn-group" role="group" aria-label="Paginación de pagos">
+                        <button type="button" class="btn btn-outline-primary"
+                                @onclick="PaginaAnteriorPagos" disabled="@(paginaActualPagos <= 1)">
+                            <i class="bi bi-chevron-left me-1"></i>
+                            Anterior
+                        </button>
+                        <button type="button" class="btn btn-outline-primary"
+                                @onclick="PaginaSiguientePagos" disabled="@(paginaActualPagos >= TotalPaginasPagos)">
+                            Siguiente
+                            <i class="bi bi-chevron-right ms-1"></i>
+                        </button>
+                    </div>
+                </div>
+            }
         </div>
     }
 </div>
@@ -302,23 +321,63 @@
     private bool mostrarNuevo;
     private bool actualizandoSaldoSeleccionado;
     private int? idUsuarioActual;
-    private int filtroContrato;
+    private string busquedaIngresada = string.Empty;
+    private string filtroPagos = string.Empty;
+    private CancellationTokenSource? busquedaCts;
+    private const int RegistrosPorPagina = 15;
+    private int paginaActualPagos = 1;
     private DesgloseSaldoContrato? desgloseSaldoSeleccionado;
 
-    private string filtroCliente = string.Empty;
+    private bool TodosLosContratosSeleccionado => string.IsNullOrWhiteSpace(filtroPagos);
+
+    private int? ContratoExactoFiltro
+    {
+        get
+        {
+            var busqueda = filtroPagos.Trim();
+            if (!busqueda.StartsWith("#", StringComparison.Ordinal))
+                return null;
+
+            var numeroContrato = busqueda.Substring(1).Trim();
+            return int.TryParse(
+                numeroContrato,
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out var idContrato)
+                ? idContrato
+                : null;
+        }
+    }
 
     private static readonly CompareInfo ComparadorNombres =
         CultureInfo.GetCultureInfo("es-DO").CompareInfo;
 
-   private bool CoincideCliente(int idContrato)
+    private bool CoincideFiltro(int idContrato)
     {
-        if (string.IsNullOrWhiteSpace(filtroCliente))
+        if (string.IsNullOrWhiteSpace(filtroPagos))
             return true;
 
-        var busqueda = filtroCliente.Trim();
-        var cedulaBuscada = busqueda.Replace("-", "").Replace(" ", "");
+        var busqueda = filtroPagos.Trim();
+        if (busqueda.StartsWith("#", StringComparison.Ordinal))
+        {
+            var numeroContratoExacto = busqueda.Substring(1).Trim();
+            return int.TryParse(
+                numeroContratoExacto,
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out var idContratoExacto) &&
+                idContrato == idContratoExacto;
+        }
 
-        return contratos.Any(c =>
+        var cedulaBuscada = busqueda.Replace("-", "").Replace(" ", "");
+        var coincideContrato = int.TryParse(
+            busqueda,
+            NumberStyles.None,
+            CultureInfo.InvariantCulture,
+            out var numeroContrato) &&
+            idContrato == numeroContrato;
+
+        return coincideContrato || contratos.Any(c =>
             c.IdContrato == idContrato &&
             (
                 ComparadorNombres.IndexOf(
@@ -331,22 +390,21 @@
                     .Contains(cedulaBuscada)
             ));
     }
+
     private string? mensaje;
     private string? error;
 
     private IEnumerable<Pago> PagosFiltrados =>
-        pagos.Where(p =>
-            (filtroContrato == 0 || p.IdContrato == filtroContrato) &&
-            CoincideCliente(p.IdContrato));
-    private IEnumerable<Contrato> ContratosConPagos =>
-        contratos.Where(c => pagos.Any(p => p.IdContrato == c.IdContrato));
+        pagos.Where(p => CoincideFiltro(p.IdContrato));
+    private int TotalPaginasPagos =>
+        Math.Max(1, (int)Math.Ceiling(PagosFiltrados.Count() / (double)RegistrosPorPagina));
+    private IEnumerable<Pago> PagosPaginados =>
+        PagosFiltrados.Skip((paginaActualPagos - 1) * RegistrosPorPagina).Take(RegistrosPorPagina);
     private decimal TotalPagosFiltrados => PagosFiltrados.Sum(p => p.Monto);
     private decimal TotalAplicacionesFiltradas => PagosFiltrados.Where(EsAplicacionDeposito).Sum(p => p.Monto);
     private decimal TotalSaldoPendiente => saldos.Values
-    .Where(s =>
-        (filtroContrato == 0 || s.IdContrato == filtroContrato) &&
-        CoincideCliente(s.IdContrato))
-    .Sum(s => Math.Max(0m, s.Saldo.GetValueOrDefault()));
+        .Where(s => CoincideFiltro(s.IdContrato))
+        .Sum(s => Math.Max(0m, s.Saldo.GetValueOrDefault()));
     private bool HaySaldosPendientes => saldos.Values.Any(s => s.Saldo.GetValueOrDefault() > 0m);
 
     private decimal SaldoActual(int idContrato) =>
@@ -355,6 +413,49 @@
     // Coincide con el concepto que escribe Depositos.razor cuando aplica una garantía.
     private static bool EsAplicacionDeposito(Pago pago) =>
         pago.Concepto?.StartsWith("Aplicación depósito #", StringComparison.OrdinalIgnoreCase) == true;
+
+    private async Task ProgramarBusqueda()
+    {
+        busquedaCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        busquedaCts = cts;
+
+        try
+        {
+            await Task.Delay(300, cts.Token);
+            filtroPagos = busquedaIngresada.Trim();
+            paginaActualPagos = 1;
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            if (ReferenceEquals(busquedaCts, cts))
+                busquedaCts = null;
+
+            cts.Dispose();
+        }
+    }
+
+    private void MostrarTodosLosContratos()
+    {
+        busquedaCts?.Cancel();
+        busquedaIngresada = string.Empty;
+        filtroPagos = string.Empty;
+        paginaActualPagos = 1;
+    }
+
+    private void PaginaAnteriorPagos() =>
+        paginaActualPagos = Math.Max(1, paginaActualPagos - 1);
+
+    private void PaginaSiguientePagos() =>
+        paginaActualPagos = Math.Min(TotalPaginasPagos, paginaActualPagos + 1);
+
+    public void Dispose()
+    {
+        busquedaCts?.Cancel();
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -401,6 +502,7 @@
 
             saldos = await db.VwSaldoContrato.AsNoTracking()
                 .ToDictionaryAsync(s => s.IdContrato);
+            paginaActualPagos = Math.Min(paginaActualPagos, TotalPaginasPagos);
         }
         catch (Exception)
         {
@@ -413,9 +515,12 @@
         error = null;
         mensaje = null;
         desgloseSaldoSeleccionado = null;
+        var contratoBuscado = ContratoExactoFiltro;
         nuevo = new PagoFormulario
         {
-            IdContrato = filtroContrato != 0 && SaldoActual(filtroContrato) > 0m ? filtroContrato : 0,
+            IdContrato = contratoBuscado.HasValue && SaldoActual(contratoBuscado.Value) > 0m
+                ? contratoBuscado.Value
+                : 0,
             Concepto = "Abono de alquiler"
         };
         mostrarNuevo = true;

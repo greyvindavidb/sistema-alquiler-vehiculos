@@ -53,7 +53,7 @@ else
 
                     <div class="mb-3">
                         <label class="form-label fw-semibold">Vehículo *</label>
-                        @if (VehiculosDisponibles.Any())
+                        @if (HayVehiculosParaSeleccionar)
                         {
                             <InputSelect class="form-select"
                                          @bind-Value="formulario.IdVehiculo"
@@ -65,13 +65,15 @@ else
                                         @vehiculo.Matricula - @vehiculo.Marca @vehiculo.Modelo
                                     </option>
                                 }
-                                @if (esEdicion && vehiculosOcupados.Contains(formulario.IdVehiculo))
+                                @if (esEdicion &&
+                                     (vehiculosOcupados.Contains(formulario.IdVehiculo) ||
+                                      vehiculosEnMantenimiento.Contains(formulario.IdVehiculo)))
                                 {
                                     var vehiculoOcupado = vehiculos.FirstOrDefault(v => v.IdVehiculo == formulario.IdVehiculo);
                                     if (vehiculoOcupado is not null)
                                     {
                                         <option value="@vehiculoOcupado.IdVehiculo" disabled>
-                                            @vehiculoOcupado.Matricula - @vehiculoOcupado.Marca @vehiculoOcupado.Modelo (Ocupado)
+                                            @vehiculoOcupado.Matricula - @vehiculoOcupado.Marca @vehiculoOcupado.Modelo (No disponible)
                                         </option>
                                     }
                                 }
@@ -121,17 +123,6 @@ else
                                        @bind-Value="formulario.FechaInicio" />
                             <ValidationMessage For="@(() => formulario.FechaInicio)" />
                         </div>
-
-                       <div class="col-md-6 mb-3">
-    <label class="form-label fw-semibold">Fecha de finalización</label>
-    <InputDate TValue="DateOnly?"
-               class="form-control"
-               @bind-Value="formulario.FechaFin" />
-    <small class="text-muted">Déjala vacía si el mantenimiento sigue en curso.</small>
-</div>
-                    </div>
-
-                    <div class="row">
                         <div class="col-md-6 mb-3">
                             <label class="form-label fw-semibold">Costo *</label>
                             <InputNumber class="form-control"
@@ -139,7 +130,9 @@ else
                                          min="0" step="0.01" />
                             <ValidationMessage For="@(() => formulario.Costo)" />
                         </div>
+                    </div>
 
+                    <div class="row">
                         <div class="col-md-6 mb-3">
                             <label class="form-label fw-semibold">Kilometraje</label>
                             <InputNumber class="form-control"
@@ -147,23 +140,26 @@ else
                                          min="0" />
                             <ValidationMessage For="@(() => formulario.Kilometraje)" />
                         </div>
-                    </div>
-
-                    <div class="mb-3">
-                        <label class="form-label fw-semibold">Estado *</label>
-                        <InputSelect class="form-select" @bind-Value="formulario.Estado">
-                            <option value="en_curso">En curso</option>
-                            <option value="completado">Completado</option>
-                        </InputSelect>
+                        <div class="col-md-3 mb-3">
+                            <label class="form-label fw-semibold">Estado *</label>
+                            <InputSelect class="form-select"
+                                         @bind-Value="formulario.Estado"
+                                         disabled="@(!esEdicion || guardando)">
+                                <option value="en_curso">En curso</option>
+                                <option value="completado">Completado</option>
+                            </InputSelect>
+                        </div>
                     </div>
 
                     <button type="submit" class="btn btn-primary px-4 me-2"
-                            disabled="@(guardando || !VehiculosDisponibles.Any())">
+                            disabled="@(guardando || !HayVehiculosParaSeleccionar)">
+                        <i class="bi bi-floppy me-2"></i>
                         @(guardando ? "Guardando..." : "Guardar")
                     </button>
 
                     <button type="button" class="btn btn-outline-secondary"
                             @onclick="Cancelar" disabled="@guardando">
+                        <i class="bi bi-x-circle me-2"></i>
                         Cancelar
                     </button>
                 </EditForm>
@@ -206,7 +202,7 @@ else
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var m in mantenimientos)
+                    @foreach (var m in MantenimientosPaginados)
                     {
                         <tr @key="m.IdMantenimiento">
                             <td>@m.IdVehiculoNavigation.Matricula</td>
@@ -240,6 +236,24 @@ else
             </table>
         </div>
     }
+    @if (mantenimientos.Count > RegistrosPorPagina)
+    {
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 px-4 py-3 border-top">
+            <small class="text-secondary">Página <strong>@paginaActualMantenimientos</strong> de <strong>@TotalPaginasMantenimientos</strong> · <strong>@mantenimientos.Count</strong> mantenimientos</small>
+            <div class="btn-group" role="group" aria-label="Paginación de mantenimientos">
+                <button type="button" class="btn btn-outline-primary"
+                        @onclick="PaginaAnteriorMantenimientos" disabled="@(paginaActualMantenimientos <= 1)">
+                    <i class="bi bi-chevron-left me-1"></i>
+                    Anterior
+                </button>
+                <button type="button" class="btn btn-outline-primary"
+                        @onclick="PaginaSiguienteMantenimientos" disabled="@(paginaActualMantenimientos >= TotalPaginasMantenimientos)">
+                    Siguiente
+                    <i class="bi bi-chevron-right ms-1"></i>
+                </button>
+            </div>
+        </div>
+    }
         </div>
     </div>
 
@@ -248,10 +262,22 @@ else
 
 @code {
     private List<Mantenimiento> mantenimientos = new();
+    private const int RegistrosPorPagina = 15;
+    private int paginaActualMantenimientos = 1;
     private List<Vehiculo> vehiculos = new();
     private HashSet<int> vehiculosOcupados = new();
+    private HashSet<int> vehiculosEnMantenimiento = new();
     private IEnumerable<Vehiculo> VehiculosDisponibles =>
-        vehiculos.Where(v => !vehiculosOcupados.Contains(v.IdVehiculo));
+        vehiculos.Where(v =>
+            v.Estado != "en_mantenimiento" &&
+            !vehiculosOcupados.Contains(v.IdVehiculo) &&
+            !vehiculosEnMantenimiento.Contains(v.IdVehiculo));
+    private bool HayVehiculosParaSeleccionar =>
+        VehiculosDisponibles.Any() || (esEdicion && formulario.IdVehiculo > 0);
+    private int TotalPaginasMantenimientos =>
+        Math.Max(1, (int)Math.Ceiling(mantenimientos.Count / (double)RegistrosPorPagina));
+    private IEnumerable<Mantenimiento> MantenimientosPaginados =>
+        mantenimientos.Skip((paginaActualMantenimientos - 1) * RegistrosPorPagina).Take(RegistrosPorPagina);
 
     private FormularioMantenimiento formulario = new();
 
@@ -281,8 +307,14 @@ else
             mantenimientos = await db.Mantenimiento
                 .AsNoTracking()
                 .Include(m => m.IdVehiculoNavigation)
-                .OrderBy(m => m.IdMantenimiento)
+                .OrderByDescending(m => m.FechaFin ?? m.FechaInicio)
+                .ThenByDescending(m => m.IdMantenimiento)
                 .ToListAsync();
+            paginaActualMantenimientos = Math.Min(paginaActualMantenimientos, TotalPaginasMantenimientos);
+            vehiculosEnMantenimiento = mantenimientos
+                .Where(m => m.Estado == "en_curso")
+                .Select(m => m.IdVehiculo)
+                .ToHashSet();
 
             vehiculosOcupados = (await db.Contrato
                 .AsNoTracking()
@@ -305,6 +337,12 @@ else
             cargando = false;
         }
     }
+
+    private void PaginaAnteriorMantenimientos() =>
+        paginaActualMantenimientos = Math.Max(1, paginaActualMantenimientos - 1);
+
+    private void PaginaSiguienteMantenimientos() =>
+        paginaActualMantenimientos = Math.Min(TotalPaginasMantenimientos, paginaActualMantenimientos + 1);
 
     private void ActualizarKilometraje()
     {
@@ -357,7 +395,6 @@ else
                 Descripcion = m.Descripcion,
                 Taller = m.Taller,
                 FechaInicio = m.FechaInicio,
-                FechaFin = m.FechaFin,
                 Costo = m.Costo,
                 Kilometraje = m.Kilometraje,
                 Estado = m.Estado
@@ -380,6 +417,9 @@ else
         if (guardando)
             return;
 
+        if (!esEdicion)
+            formulario.Estado = "en_curso";
+
         guardando = true;
         error = null;
         mensaje = null;
@@ -392,30 +432,6 @@ else
                 return;
             }
 
-            if (formulario.FechaFin.HasValue &&
-                formulario.FechaFin.Value < formulario.FechaInicio)
-            {
-                error = "La fecha de finalización no puede ser anterior a la fecha de inicio.";
-                return;
-            }
-
-            if (formulario.Estado == "completado" &&
-                !formulario.FechaFin.HasValue)
-            {
-                error = "Debes indicar la fecha de finalización para completar el mantenimiento.";
-                return;
-            }
-
-          if (formulario.Estado == "en_curso")
-{
-    formulario.FechaFin = null;
-}
-else if (!formulario.FechaFin.HasValue)
-{
-    error = "Debes indicar la fecha de finalización.";
-    return;
-}
-
             await using var db = await DbFactory.CreateDbContextAsync();
             await using var transaction = await db.Database.BeginTransactionAsync();
 
@@ -425,6 +441,12 @@ else if (!formulario.FechaFin.HasValue)
             if (vehiculo is null)
             {
                 error = "El vehículo seleccionado no existe.";
+                return;
+            }
+
+            if (!esEdicion && vehiculo.Estado == "en_mantenimiento")
+            {
+                error = "No se puede registrar un mantenimiento porque el vehículo ya está en mantenimiento.";
                 return;
             }
 
@@ -465,7 +487,9 @@ else if (!formulario.FechaFin.HasValue)
             mantenimiento.Descripcion = formulario.Descripcion.Trim();
             mantenimiento.Taller = Limpiar(formulario.Taller);
             mantenimiento.FechaInicio = formulario.FechaInicio;
-            mantenimiento.FechaFin = formulario.FechaFin;
+            mantenimiento.FechaFin = formulario.Estado == "en_curso"
+                ? null
+                : mantenimiento.FechaFin ?? DateOnly.FromDateTime(DateTime.Today);
             mantenimiento.Costo = formulario.Costo;
             mantenimiento.Kilometraje = formulario.Kilometraje;
             mantenimiento.Estado = formulario.Estado;
@@ -606,8 +630,6 @@ else if (!formulario.FechaFin.HasValue)
 
         [Required]
         public DateOnly FechaInicio { get; set; }
-
-        public DateOnly? FechaFin { get; set; }
 
         [Range(typeof(decimal), "0", "99999999.99",
             ErrorMessage = "El costo debe ser igual o mayor que cero.")]

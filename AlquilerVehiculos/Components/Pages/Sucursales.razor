@@ -45,7 +45,7 @@ else
     {
         <div class="card border-0 shadow-sm rounded-3 mb-4">
             <div class="card-header bg-white border-0 px-4 pt-4">
-                <h2 class="h5 fw-bold mb-1"><i class="bi bi-pencil-square text-primary me-2"></i>@(esEdicion ? "Editar" : "Registrar") sucursale</h2>
+                <h2 class="h5 fw-bold mb-1"><i class="bi bi-pencil-square text-primary me-2"></i>@(esEdicion ? "Editar" : "Registrar") sucursales</h2>
                 <p class="text-secondary small mb-0">Complete los datos solicitados.</p>
             </div>
             <div class="card-body p-4">
@@ -84,11 +84,13 @@ else
 
                     <button type="submit" class="btn btn-primary px-4 me-2"
                             disabled="@guardando">
+                        <i class="bi bi-floppy me-2"></i>
                         @(guardando ? "Guardando..." : "Guardar")
                     </button>
 
                     <button type="button" class="btn btn-outline-secondary"
                             @onclick="CancelarFormulario" disabled="@guardando">
+                        <i class="bi bi-x-circle me-2"></i>
                         Cancelar
                     </button>
                 </EditForm>
@@ -100,7 +102,7 @@ else
         <div class="card-header bg-white border-0 p-4">
             <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <div>
-                    <h2 class="h5 fw-bold mb-1"><i class="bi bi-card-list text-primary me-2"></i>Sucursales registrados</h2>
+                    <h2 class="h5 fw-bold mb-1"><i class="bi bi-card-list text-primary me-2"></i>Sucursales registradas</h2>
                     <p class="text-secondary small mb-0">Listado de sucursales del sistema.</p>
                 </div>
                 <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-2">
@@ -140,12 +142,14 @@ else
         <button class="btn btn-sm btn-outline-primary flex-shrink-0"
                 @onclick="() => EditarSucursal(sucursal.IdSucursal)"
                 disabled="@guardando">
+            <i class="bi bi-pencil-square me-1"></i>
             Editar
         </button>
 
         <button class="btn btn-sm btn-outline-danger flex-shrink-0"
                 @onclick="() => CambiarEstado(sucursal.IdSucursal)"
                 disabled="@guardando">
+            <i class="bi @(sucursal.Activa ? "bi-toggle-off" : "bi-toggle-on") me-1"></i>
             @(sucursal.Activa ? "Desactivar" : "Activar")
         </button>
     </div>

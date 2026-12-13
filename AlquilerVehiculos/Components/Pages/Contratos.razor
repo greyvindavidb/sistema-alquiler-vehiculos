@@ -6,6 +6,7 @@
 @using System.Security.Claims
 @using AlquilerVehiculos.Data
 @using AlquilerVehiculos.Models
+@using AlquilerVehiculos.Services
 @using Microsoft.AspNetCore.Authorization
 @using Microsoft.AspNetCore.Components.Authorization
 @using Microsoft.AspNetCore.Components.Forms
@@ -68,14 +69,49 @@
 
                         <div class="col-12 col-lg-6">
                             <label class="form-label fw-semibold" for="cliente">Cliente *</label>
-                            <InputSelect id="cliente" class="form-select" @bind-Value="formulario.IdCliente"
-                                         disabled="@(reservaSeleccionada is not null)">
-                                <option value="0">Seleccione un cliente</option>
-                                @foreach (var cliente in clientes)
+                            <div class="position-relative">
+                                <input id="cliente" type="search" class="form-control"
+                                       placeholder="Buscar cliente por nombre o apellido..."
+                                       value="@busquedaCliente"
+                                       @oninput="CambiarBusquedaCliente"
+                                       @onfocus="MostrarSugerenciasClientes"
+                                       @onblur="OcultarSugerenciasClientes"
+                                       disabled="@(reservaSeleccionada is not null)"
+                                       autocomplete="off"
+                                       role="combobox"
+                                       aria-autocomplete="list"
+                                       aria-expanded="@mostrarSugerenciasClientes"
+                                       aria-controls="sugerencias-clientes-contrato" />
+                                @if (reservaSeleccionada is null && mostrarSugerenciasClientes)
                                 {
-                                    <option value="@cliente.IdCliente">@cliente.Nombre @cliente.Apellido</option>
+                                    <div id="sugerencias-clientes-contrato"
+                                         class="list-group position-absolute w-100 shadow"
+                                         style="z-index: 1050;"
+                                         role="listbox">
+                                        @if (string.IsNullOrWhiteSpace(busquedaCliente))
+                                        {
+                                            <div class="list-group-item text-secondary">Escribe el nombre o apellido para buscar.</div>
+                                        }
+                                        else if (!ClientesCoincidentes.Any())
+                                        {
+                                            <div class="list-group-item text-secondary">No se encontraron clientes activos.</div>
+                                        }
+                                        else
+                                        {
+                                            @foreach (var cliente in ClientesCoincidentes)
+                                            {
+                                                <button type="button"
+                                                        class="list-group-item list-group-item-action text-start"
+                                                        role="option"
+                                                        @onmousedown:preventDefault="true"
+                                                        @onclick="() => SeleccionarCliente(cliente)">
+                                                    @cliente.Nombre @cliente.Apellido
+                                                </button>
+                                            }
+                                        }
+                                    </div>
                                 }
-                            </InputSelect>
+                            </div>
                             @if (reservaSeleccionada is not null)
                             {
                                 <small class="text-secondary">El cliente corresponde a la reserva seleccionada.</small>
@@ -92,6 +128,24 @@
                                     <option value="@sucursal.IdSucursal">@sucursal.Nombre</option>
                                 }
                             </InputSelect>
+                        </div>
+
+                        <div class="col-12 col-lg-6">
+                            <label class="form-label fw-semibold" for="categoria">Categoría *</label>
+                            <InputSelect id="categoria" class="form-select"
+                                         @bind-Value="formulario.IdCategoria"
+                                         @bind-Value:after="ActualizarCategoriaSeleccionadaAsync"
+                                         disabled="@(reservaSeleccionada is not null)">
+                                <option value="0">Seleccione una categoría</option>
+                                @foreach (var categoria in categorias)
+                                {
+                                    <option value="@categoria.IdCategoria">@categoria.Nombre</option>
+                                }
+                            </InputSelect>
+                            @if (reservaSeleccionada is not null)
+                            {
+                                <small class="text-secondary">La categoría corresponde a la reserva seleccionada.</small>
+                            }
                         </div>
 
                         <div class="col-12 col-lg-6">
@@ -122,6 +176,12 @@
                             {
                                 <small class="text-danger">No hay vehículos disponibles para este período.</small>
                             }
+                            else if (formulario.IdCategoria > 0 &&
+                                     (!formulario.FechaInicio.HasValue || !formulario.FechaFinPactada.HasValue ||
+                                      formulario.FechaFinPactada <= formulario.FechaInicio))
+                            {
+                                <small class="text-secondary">Selecciona un período válido para consultar disponibilidad.</small>
+                            }
                         </div>
 
                         <div class="col-12">
@@ -142,6 +202,7 @@
                             <i class="bi bi-check-circle me-1"></i>@(guardando ? "Guardando..." : "Crear contrato")
                         </button>
                         <button type="button" class="btn btn-outline-secondary" @onclick="LimpiarFormularioAsync" disabled="@guardando">
+                            <i class="bi bi-x-circle me-1"></i>
                             Cancelar / limpiar
                         </button>
                     </div>
@@ -221,12 +282,15 @@
     private List<ReservaOpcion> reservas = new();
     private List<Cliente> clientes = new();
     private List<Sucursal> sucursales = new();
+    private List<Categoria> categorias = new();
     private List<Vehiculo> vehiculosDisponibles = new();
     private List<ContratoFila> contratos = new();
     private ReservaOpcion? reservaSeleccionada;
     private FormularioContrato formulario = new();
     private int idUsuarioActual;
     private string usuarioActualNombre = "Usuario no identificado";
+    private string busquedaCliente = string.Empty;
+    private bool mostrarSugerenciasClientes;
     private string filtroCliente = string.Empty;
     private decimal? precioDia;
     private bool cargando = true;
@@ -242,6 +306,16 @@
 
     private static readonly CompareInfo ComparadorNombres =
         CultureInfo.GetCultureInfo("es-DO").CompareInfo;
+
+    private IEnumerable<Cliente> ClientesCoincidentes =>
+        string.IsNullOrWhiteSpace(busquedaCliente)
+            ? Enumerable.Empty<Cliente>()
+            : clientes.Where(cliente =>
+                ComparadorNombres.IndexOf(
+                    $"{cliente.Nombre} {cliente.Apellido}",
+                    busquedaCliente.Trim(),
+                    CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0)
+                .Take(8);
 
     private IEnumerable<ContratoFila> ContratosFiltrados => contratos.Where(contrato =>
     {
@@ -293,6 +367,8 @@
                 .OrderBy(c => c.Nombre).ThenBy(c => c.Apellido).ToListAsync();
             sucursales = await db.Sucursal.AsNoTracking().Where(s => s.Activa)
                 .OrderBy(s => s.Nombre).ToListAsync();
+            categorias = await db.Categoria.AsNoTracking()
+                .OrderBy(c => c.Nombre).ToListAsync();
 
             contratos = await db.Contrato.AsNoTracking()
                 .OrderByDescending(c => c.FechaCreacion)
@@ -327,10 +403,45 @@
     {
         reservaSeleccionada = reservas.FirstOrDefault(r => r.IdReserva == formulario.IdReserva);
         formulario.IdCliente = reservaSeleccionada?.IdCliente ?? 0;
+        busquedaCliente = reservaSeleccionada?.Cliente ?? string.Empty;
+        mostrarSugerenciasClientes = false;
         formulario.IdSucursal = reservaSeleccionada?.IdSucursal ?? 0;
+        formulario.IdCategoria = reservaSeleccionada?.IdCategoria ?? 0;
         formulario.FechaInicio = reservaSeleccionada?.FechaInicio;
         formulario.FechaFinPactada = reservaSeleccionada?.FechaFin;
         formulario.IdVehiculo = reservaSeleccionada?.IdVehiculo ?? 0;
+        precioDia = null;
+        mensaje = null;
+        await ActualizarDisponibilidadAsync();
+    }
+
+    private void CambiarBusquedaCliente(ChangeEventArgs args)
+    {
+        busquedaCliente = args.Value?.ToString() ?? string.Empty;
+        formulario.IdCliente = 0;
+        mostrarSugerenciasClientes = true;
+    }
+
+    private void MostrarSugerenciasClientes()
+    {
+        mostrarSugerenciasClientes = formulario.IdCliente <= 0;
+    }
+
+    private void OcultarSugerenciasClientes()
+    {
+        mostrarSugerenciasClientes = false;
+    }
+
+    private void SeleccionarCliente(Cliente cliente)
+    {
+        formulario.IdCliente = cliente.IdCliente;
+        busquedaCliente = $"{cliente.Nombre} {cliente.Apellido}";
+        mostrarSugerenciasClientes = false;
+    }
+
+    private async Task ActualizarCategoriaSeleccionadaAsync()
+    {
+        formulario.IdVehiculo = 0;
         precioDia = null;
         mensaje = null;
         await ActualizarDisponibilidadAsync();
@@ -341,13 +452,14 @@
         try
         {
             await using var db = await DbFactory.CreateDbContextAsync();
-            var idCategoriaReserva = reservaSeleccionada?.IdCategoria;
             var idReservaExcluir = reservaSeleccionada?.IdReserva ?? 0;
             var listaAnterior = formulario.IdVehiculo;
 
-            vehiculosDisponibles = await ObtenerVehiculosDisponiblesAsync(db,
+            vehiculosDisponibles = await DisponibilidadVehiculosService.ObtenerDisponiblesAsync(db,
+                formulario.IdCategoria,
                 formulario.FechaInicio, formulario.FechaFinPactada,
-                idReservaExcluir, idCategoriaReserva, reservaSeleccionada?.IdVehiculo);
+                idReservaExcluir,
+                reservaSeleccionada?.IdVehiculo);
 
             if (!vehiculosDisponibles.Any(v => v.IdVehiculo == listaAnterior))
             {
@@ -390,66 +502,16 @@
             .Select(t => (decimal?)t.PrecioDia).FirstOrDefaultAsync();
     }
 
-    // Lista de vehículos libres para las fechas indicadas, descontando reservas por categoría.
-    // Para evitar falsos positivos, cualquier contrato abierto bloquea el vehículo,
-    // aunque su período no se solape (coincide con el índice único de SQL Server).
-    private static async Task<List<Vehiculo>> ObtenerVehiculosDisponiblesAsync(
-        AlquilerDbContext db, DateTime? inicio, DateTime? fin, int idReservaExcluir,
-        int? idCategoria, int? idVehiculoPreferido)
-    {
-        var consulta = db.Vehiculo.AsNoTracking().Where(v => v.Estado == "activo");
-        if (idCategoria.HasValue)
-            consulta = consulta.Where(v => v.IdCategoria == idCategoria.Value);
-
-        var vehiculos = await consulta.OrderBy(v => v.Matricula).ToListAsync();
-        if (inicio is null || fin is null || fin <= inicio)
-            return vehiculos;
-
-        var ids = vehiculos.Select(v => v.IdVehiculo).ToList();
-        if (ids.Count == 0) return vehiculos;
-
-        var idsConContrato = await db.Contrato.AsNoTracking()
-            .Where(c => c.Estado == "abierto" && ids.Contains(c.IdVehiculo))
-            .Select(c => c.IdVehiculo).ToListAsync();
-        var ocupados = idsConContrato.ToHashSet();
-
-        var reservasSolapadas = await db.Reserva.AsNoTracking()
-            .Where(r => r.Estado == "confirmada" && r.IdReserva != idReservaExcluir &&
-                r.FechaInicio < fin.Value && r.FechaFin > inicio.Value)
-            .Select(r => new { r.IdCategoria, r.IdVehiculo }).ToListAsync();
-        foreach (var r in reservasSolapadas.Where(r => r.IdVehiculo.HasValue))
-            ocupados.Add(r.IdVehiculo!.Value);
-
-        var fechaInicio = DateOnly.FromDateTime(inicio.Value);
-        var fechaFin = DateOnly.FromDateTime(fin.Value);
-        var mantenimientos = await db.Mantenimiento.AsNoTracking()
-            .Where(m => m.Estado == "en_curso" && ids.Contains(m.IdVehiculo))
-            .Select(m => new { m.IdVehiculo, m.FechaInicio, m.FechaFin }).ToListAsync();
-        foreach (var m in mantenimientos)
-            if (m.FechaInicio <= fechaFin && (!m.FechaFin.HasValue || m.FechaFin >= fechaInicio))
-                ocupados.Add(m.IdVehiculo);
-
-        var libres = vehiculos.Where(v => !ocupados.Contains(v.IdVehiculo)).ToList();
-        // Una reserva de categoría sin vehículo ocupa un cupo, no un vehículo concreto.
-        // Si hay cupos suficientes, cualquier vehículo de esa categoría puede asignarse.
-        var porCategoria = libres.GroupBy(v => v.IdCategoria);
-        return porCategoria
-            .Where(g => g.Count() > reservasSolapadas.Count(r => r.IdCategoria == g.Key && !r.IdVehiculo.HasValue))
-            .SelectMany(g => g)
-            .OrderBy(v => v.IdVehiculo == idVehiculoPreferido ? 0 : 1)
-            .ThenBy(v => v.Matricula)
-            .ToList();
-    }
-
     private async Task CrearContratoAsync()
     {
         if (guardando) return;
         mensaje = null;
 
-        if (formulario.IdCliente <= 0 || formulario.IdSucursal <= 0 || formulario.IdVehiculo <= 0 ||
+        if (formulario.IdCliente <= 0 || formulario.IdSucursal <= 0 || formulario.IdCategoria <= 0 ||
+            formulario.IdVehiculo <= 0 ||
             idUsuarioActual <= 0)
         {
-            MostrarMensaje("Completa cliente, sucursal, vehículo y usuario ", true);
+            MostrarMensaje("Completa cliente, sucursal, categoría, vehículo y usuario.", true);
             return;
         }
         if (!formulario.FechaInicio.HasValue || !formulario.FechaFinPactada.HasValue ||
@@ -478,6 +540,11 @@
                 if (formulario.IdCliente != reserva.IdCliente || formulario.IdSucursal != reserva.IdSucursal)
                 {
                     MostrarMensaje("El cliente y la sucursal deben coincidir con los de la reserva.", true);
+                    return;
+                }
+                if (formulario.IdCategoria != reserva.IdCategoria)
+                {
+                    MostrarMensaje("La categoría debe coincidir con la de la reserva.", true);
                     return;
                 }
                 if (reserva.IdVehiculo.HasValue && reserva.IdVehiculo != formulario.IdVehiculo)
@@ -520,14 +587,20 @@
                 MostrarMensaje("El vehículo debe pertenecer a la categoría de la reserva.", true);
                 return;
             }
+            if (formulario.IdCategoria != vehiculo.IdCategoria)
+            {
+                MostrarMensaje("El vehículo debe pertenecer a la categoría seleccionada.", true);
+                return;
+            }
             if (await db.Contrato.AnyAsync(c => c.IdVehiculo == vehiculo.IdVehiculo && c.Estado == "abierto"))
             {
                 MostrarMensaje("Este vehículo ya tiene un contrato abierto.", true);
                 return;
             }
 
-            var disponibles = await ObtenerVehiculosDisponiblesAsync(db, inicio, fin,
-                reserva?.IdReserva ?? 0, reserva?.IdCategoria, reserva?.IdVehiculo);
+            var disponibles = await DisponibilidadVehiculosService.ObtenerDisponiblesAsync(db,
+                formulario.IdCategoria, inicio, fin,
+                reserva?.IdReserva ?? 0, reserva?.IdVehiculo);
             if (!disponibles.Any(v => v.IdVehiculo == vehiculo.IdVehiculo))
             {
                 MostrarMensaje("El vehículo ya no está disponible para las fechas indicadas.", true);
@@ -592,6 +665,8 @@
     {
         formulario = new FormularioContrato();
         reservaSeleccionada = null;
+        busquedaCliente = string.Empty;
+        mostrarSugerenciasClientes = false;
         vehiculosDisponibles.Clear();
         precioDia = null;
         mensaje = null;
@@ -609,6 +684,7 @@
         public int IdReserva { get; set; }
         public int IdCliente { get; set; }
         public int IdSucursal { get; set; }
+        public int IdCategoria { get; set; }
         public int IdVehiculo { get; set; }
         public DateTime? FechaInicio { get; set; }
         public DateTime? FechaFinPactada { get; set; }

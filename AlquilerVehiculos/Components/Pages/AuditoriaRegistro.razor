@@ -27,7 +27,8 @@
                     <InputText id="usuarioFiltro" class="form-control" @bind-Value="usuarioFiltro" />
                 </div>
                 <div class="col-12 col-md-3">
-                    <label class="form-label fw-semibold" for="tablaFiltro">Tabla</label>
+                    <label class="form-label fw-semibold" for="tablaFiltro">Modulo
+                    </label>
                     <InputText id="tablaFiltro" class="form-control" @bind-Value="tablaFiltro" />
                 </div>
                 <div class="col-12 col-md-2">
@@ -40,6 +41,7 @@
                 </div>
                 <div class="col-12 col-md-2">
                     <button class="btn btn-primary w-100" disabled="@cargando" @onclick="ConsultarAsync">
+                        <i class="bi bi-search me-2"></i>
                         @(cargando ? "Consultando..." : "Consultar")
                     </button>
                 </div>

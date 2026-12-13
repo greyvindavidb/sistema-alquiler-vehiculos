@@ -409,11 +409,25 @@
 
         <!-- HISTORIAL -->
         <div class="card border-0 shadow-sm rounded-3">
-            <div class="card-header bg-white p-4 border-0">
+            <div class="card-header bg-white p-4 border-0 d-flex flex-wrap justify-content-between align-items-center gap-3">
                 <h2 class="h5 fw-bold mb-0">
                     <i class="bi bi-clock-history text-primary me-2"></i>
                     Historial de entregas y devoluciones
                 </h2>
+                <div class="btn-group" role="group" aria-label="Filtrar historial">
+                    <button type="button"
+                            class="btn @(TipoHistorialSeleccionado == "entrega" ? "btn-primary" : "btn-outline-primary")"
+                            aria-pressed="@(TipoHistorialSeleccionado == "entrega")"
+                            @onclick="SeleccionarEntregas">
+                        Entregas <span class="badge bg-light text-dark ms-1">@Historial.Count(registro => registro.Tipo == "entrega")</span>
+                    </button>
+                    <button type="button"
+                            class="btn @(TipoHistorialSeleccionado == "devolucion" ? "btn-success" : "btn-outline-success")"
+                            aria-pressed="@(TipoHistorialSeleccionado == "devolucion")"
+                            @onclick="SeleccionarDevoluciones">
+                        Devoluciones <span class="badge bg-light text-dark ms-1">@Historial.Count(registro => registro.Tipo == "devolucion")</span>
+                    </button>
+                </div>
             </div>
 
             <div class="card-body">
@@ -421,6 +435,12 @@
                 {
                     <div class="alert alert-info mb-0">
                         Todavía no hay registros.
+                    </div>
+                }
+                else if (HistorialFiltrado.Count == 0)
+                {
+                    <div class="alert alert-info mb-0">
+                        No hay @(TipoHistorialSeleccionado == "entrega" ? "entregas" : "devoluciones") registradas.
                     </div>
                 }
                 else
@@ -443,7 +463,7 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                @foreach (var registro in Historial)
+                                @foreach (var registro in HistorialPaginado)
                                 {
                                     <tr>
                                         <td>
@@ -481,6 +501,25 @@
                             </tbody>
                         </table>
                     </div>
+                    @if (HistorialFiltrado.Count > RegistrosPorPagina)
+                    {
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 px-4 py-3 border-top">
+                            <small class="text-secondary">
+                                Página <strong>@PaginaHistorialActual</strong> de <strong>@TotalPaginasHistorial</strong>
+                                · <strong>@HistorialFiltrado.Count</strong> @(TipoHistorialSeleccionado == "entrega" ? "entregas" : "devoluciones")
+                            </small>
+                            <div class="btn-group" role="group" aria-label="Paginación del historial">
+                                <button type="button" class="btn btn-outline-primary"
+                                        @onclick="PaginaHistorialAnterior" disabled="@(PaginaHistorialActual <= 1)">
+                                    <i class="bi bi-chevron-left me-1"></i>Anterior
+                                </button>
+                                <button type="button" class="btn btn-outline-primary"
+                                        @onclick="PaginaHistorialSiguiente" disabled="@(PaginaHistorialActual >= TotalPaginasHistorial)">
+                                    Siguiente<i class="bi bi-chevron-right ms-1"></i>
+                                </button>
+                            </div>
+                        </div>
+                    }
                 }
             </div>
         </div>
@@ -495,6 +534,10 @@
     private List<Sucursal> Sucursales = new();
     private List<Usuario> Usuarios = new();
     private List<EntregaDevolucionModel> Historial = new();
+    private string TipoHistorialSeleccionado = "entrega";
+    private const int RegistrosPorPagina = 6;
+    private int PaginaEntregas = 1;
+    private int PaginaDevoluciones = 1;
 
     private bool Cargando = true;
     private bool Guardando;
@@ -513,6 +556,51 @@
     private string NombreUsuarioActual =>
         Usuarios.FirstOrDefault(usuario => usuario.IdUsuario == IdUsuarioActual)?.NombreCompleto
         ?? "Usuario no disponible";
+
+    private List<EntregaDevolucionModel> HistorialFiltrado => Historial
+        .Where(registro => registro.Tipo == TipoHistorialSeleccionado)
+        .OrderByDescending(registro => registro.FechaHora)
+        .ThenByDescending(registro => registro.IdEntregaDevolucion)
+        .ToList();
+
+    private int PaginaHistorialActual =>
+        TipoHistorialSeleccionado == "entrega" ? PaginaEntregas : PaginaDevoluciones;
+
+    private int TotalPaginasHistorial =>
+        Math.Max(1, (int)Math.Ceiling(HistorialFiltrado.Count / (double)RegistrosPorPagina));
+
+    private IEnumerable<EntregaDevolucionModel> HistorialPaginado =>
+        HistorialFiltrado
+            .Skip((PaginaHistorialActual - 1) * RegistrosPorPagina)
+            .Take(RegistrosPorPagina);
+
+    private void SeleccionarEntregas()
+    {
+        TipoHistorialSeleccionado = "entrega";
+        PaginaEntregas = 1;
+    }
+
+    private void SeleccionarDevoluciones()
+    {
+        TipoHistorialSeleccionado = "devolucion";
+        PaginaDevoluciones = 1;
+    }
+
+    private void PaginaHistorialAnterior()
+    {
+        if (TipoHistorialSeleccionado == "entrega")
+            PaginaEntregas = Math.Max(1, PaginaEntregas - 1);
+        else
+            PaginaDevoluciones = Math.Max(1, PaginaDevoluciones - 1);
+    }
+
+    private void PaginaHistorialSiguiente()
+    {
+        if (TipoHistorialSeleccionado == "entrega")
+            PaginaEntregas = Math.Min(TotalPaginasHistorial, PaginaEntregas + 1);
+        else
+            PaginaDevoluciones = Math.Min(TotalPaginasHistorial, PaginaDevoluciones + 1);
+    }
 
     private Contrato? ContratoDevolucionSeleccionado =>
         ContratosParaDevolver.FirstOrDefault(c =>
@@ -624,9 +712,13 @@
                 .ThenInclude(c => c.IdVehiculoNavigation)
             .Include(e => e.IdSucursalNavigation)
             .Include(e => e.IdUsuarioNavigation)
-            .OrderBy(e => e.IdContrato)
-            .ThenBy(e => e.FechaHora)
+            .OrderByDescending(e => e.FechaHora)
+            .ThenByDescending(e => e.IdEntregaDevolucion)
             .ToListAsync();
+        PaginaEntregas = Math.Min(PaginaEntregas, Math.Max(1,
+            (int)Math.Ceiling(Historial.Count(e => e.Tipo == "entrega") / (double)RegistrosPorPagina)));
+        PaginaDevoluciones = Math.Min(PaginaDevoluciones, Math.Max(1,
+            (int)Math.Ceiling(Historial.Count(e => e.Tipo == "devolucion") / (double)RegistrosPorPagina)));
     }
 
     // REGISTRAR ENTREGA
