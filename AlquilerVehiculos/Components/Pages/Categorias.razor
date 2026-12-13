@@ -86,6 +86,7 @@ else
                     <button type="submit"
                             class="btn btn-primary px-4 me-2"
                             disabled="@guardando">
+                        <i class="bi bi-floppy me-2"></i>
                         @(guardando ? "Guardando..." : "Guardar")
                     </button>
 
@@ -93,6 +94,7 @@ else
                             class="btn btn-outline-secondary"
                             @onclick="CancelarFormulario"
                             disabled="@guardando">
+                        <i class="bi bi-x-circle me-2"></i>
                         Cancelar
                     </button>
                 </EditForm>
@@ -104,7 +106,7 @@ else
         <div class="card-header bg-white border-0 p-4">
             <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <div>
-                    <h2 class="h5 fw-bold mb-1"><i class="bi bi-card-list text-primary me-2"></i>Categorías registrados</h2>
+                    <h2 class="h5 fw-bold mb-1"><i class="bi bi-card-list text-primary me-2"></i>Categorías registradas</h2>
                     <p class="text-secondary small mb-0">Listado de categorías del sistema.</p>
                 </div>
                 <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-2">
@@ -141,12 +143,14 @@ else
                                 <button class="btn btn-sm btn-outline-primary me-1"
                                         @onclick="() => EditarCategoria(categoria.IdCategoria)"
                                         disabled="@guardando">
+                                    <i class="bi bi-pencil-square me-1"></i>
                                     Editar
                                 </button>
 
                                 <button class="btn btn-sm btn-outline-danger"
                                         @onclick="() => EliminarCategoria(categoria.IdCategoria)"
                                         disabled="@guardando">
+                                    <i class="bi bi-trash me-1"></i>
                                     Eliminar
                                 </button>
                             </td>

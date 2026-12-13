@@ -82,7 +82,7 @@
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach (var multa in multas)
+                            @foreach (var multa in MultasPaginadas)
                             {
                                 <tr @key="multa.IdCargo">
                                     <td class="px-4">#@multa.IdContrato</td>
@@ -103,15 +103,38 @@
                     </table>
                 </div>
             }
+            @if (multas.Count > RegistrosPorPagina)
+            {
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 px-4 py-3 border-top">
+                    <small class="text-secondary">Página <strong>@paginaActual</strong> de <strong>@TotalPaginas</strong> · <strong>@multas.Count</strong> multas</small>
+                    <div class="btn-group" role="group" aria-label="Paginación de multas">
+                        <button type="button" class="btn btn-outline-primary"
+                                @onclick="PaginaAnterior" disabled="@(paginaActual <= 1)">
+                            <i class="bi bi-chevron-left me-1"></i>Anterior
+                        </button>
+                        <button type="button" class="btn btn-outline-primary"
+                                @onclick="PaginaSiguiente" disabled="@(paginaActual >= TotalPaginas)">
+                            Siguiente<i class="bi bi-chevron-right ms-1"></i>
+                        </button>
+                    </div>
+                </div>
+            }
         </div>
     }
 </div>
 
 @code {
     private List<Cargo> multas = new();
+    private const int RegistrosPorPagina = 10;
+    private int paginaActual = 1;
 
     private bool cargando = true;
     private string? error;
+
+    private int TotalPaginas =>
+        Math.Max(1, (int)Math.Ceiling(multas.Count / (double)RegistrosPorPagina));
+    private IEnumerable<Cargo> MultasPaginadas =>
+        multas.Skip((paginaActual - 1) * RegistrosPorPagina).Take(RegistrosPorPagina);
 
     private decimal totalMultas =>
         multas.Sum(m => m.Monto);
@@ -139,7 +162,9 @@
                     .ThenInclude(c => c.IdVehiculoNavigation)
                 .Where(c => c.IdTipoCargoNavigation.Nombre == "Retraso")
                 .OrderByDescending(c => c.Fecha)
+                .ThenByDescending(c => c.IdCargo)
                 .ToListAsync();
+            paginaActual = Math.Min(paginaActual, TotalPaginas);
         }
         catch (Exception)
         {
@@ -150,4 +175,10 @@
             cargando = false;
         }
     }
+
+    private void PaginaAnterior() =>
+        paginaActual = Math.Max(1, paginaActual - 1);
+
+    private void PaginaSiguiente() =>
+        paginaActual = Math.Min(TotalPaginas, paginaActual + 1);
 }

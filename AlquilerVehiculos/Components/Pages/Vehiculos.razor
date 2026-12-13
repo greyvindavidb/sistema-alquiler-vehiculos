@@ -52,13 +52,13 @@ else
 
                 <EditForm Model="@formulario" OnValidSubmit="@GuardarVehiculo">
                     <DataAnnotationsValidator />
-                    <ValidationSummary />
 
                     <div class="row">
                         <div class="col-md-6 mb-3">
                             <label class="form-label fw-semibold" for="matricula">Matrícula</label>
                             <InputText id="matricula"
                                        class="form-control"
+                                       maxlength="7"
                                        @bind-Value="formulario.Matricula" />
                             <ValidationMessage For="@(() => formulario.Matricula)" />
                         </div>
@@ -110,26 +110,12 @@ else
                                          @bind-Value="formulario.Kilometraje" />
                             <ValidationMessage For="@(() => formulario.Kilometraje)" />
                         </div>
-                       @if (esEdicion)
-                           {
-                        <div class="col-md-6 mb-3">
-                            <label class="form-label fw-semibold" for="estado">Estado</label>
-                            
-                          <InputSelect id="estado"
-                            class="form-select"
-                            @bind-Value="formulario.Estado">
-                           <option value="activo">Activo</option>
-                           <option value="fuera_de_servicio">Fuera de servicio</option>
-                         </InputSelect>
-                            <ValidationMessage For="@(() => formulario.Estado)" />
-                        </div>
-                          }
-                        
                     </div>
 
                     <button type="submit"
                             class="btn btn-primary px-4 me-2"
                             disabled="@guardando">
+                        <i class="bi bi-floppy me-2"></i>
                         @(guardando ? "Guardando..." : "Guardar")
                     </button>
 
@@ -137,6 +123,7 @@ else
                             class="btn btn-outline-secondary"
                             @onclick="CancelarFormulario"
                             disabled="@guardando">
+                        <i class="bi bi-x-circle me-2"></i>
                         Cancelar
                     </button>
                 </EditForm>
@@ -178,7 +165,7 @@ else
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var vehiculo in vehiculos)
+                    @foreach (var vehiculo in VehiculosPaginados)
                     {
                         <tr @key="vehiculo.IdVehiculo">
                             <td>@vehiculo.Matricula</td>
@@ -192,11 +179,13 @@ else
                                 <button class="btn btn-sm btn-outline-primary me-1"
                                         @onclick="() => EditarVehiculo(vehiculo.IdVehiculo)"
                                         disabled="@guardando">
+                                    <i class="bi bi-pencil-square me-1"></i>
                                     Editar
                                 </button>
                                 <button class="btn btn-sm btn-outline-danger"
                                         @onclick="() => EliminarVehiculo(vehiculo.IdVehiculo)"
                                         disabled="@guardando">
+                                    <i class="bi bi-trash me-1"></i>
                                     Eliminar
                                 </button>
                             </td>
@@ -207,12 +196,32 @@ else
         </div>
     }
     </div>
+    @if (vehiculos.Count > RegistrosPorPagina)
+    {
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 px-4 py-3 border-top">
+            <small class="text-secondary">Página <strong>@paginaActualVehiculos</strong> de <strong>@TotalPaginasVehiculos</strong> · <strong>@vehiculos.Count</strong> vehículos</small>
+            <div class="btn-group" role="group" aria-label="Paginación de vehículos">
+                <button type="button" class="btn btn-outline-primary"
+                        @onclick="PaginaAnteriorVehiculos" disabled="@(paginaActualVehiculos <= 1)">
+                    <i class="bi bi-chevron-left me-1"></i>
+                    Anterior
+                </button>
+                <button type="button" class="btn btn-outline-primary"
+                        @onclick="PaginaSiguienteVehiculos" disabled="@(paginaActualVehiculos >= TotalPaginasVehiculos)">
+                    Siguiente
+                    <i class="bi bi-chevron-right ms-1"></i>
+                </button>
+            </div>
+        </div>
+    }
 </div>
 }
 </div>
 
 @code {
     private List<Vehiculo> vehiculos = new();
+    private const int RegistrosPorPagina = 15;
+    private int paginaActualVehiculos = 1;
     private List<Categoria> categorias = new();
     private FormularioVehiculo formulario = new();
     public string Estado { get; set; } = "activo";
@@ -225,6 +234,11 @@ else
 
     private string? mensaje;
     private string? error;
+
+    private int TotalPaginasVehiculos =>
+        Math.Max(1, (int)Math.Ceiling(vehiculos.Count / (double)RegistrosPorPagina));
+    private IEnumerable<Vehiculo> VehiculosPaginados =>
+        vehiculos.Skip((paginaActualVehiculos - 1) * RegistrosPorPagina).Take(RegistrosPorPagina);
 
     protected override async Task OnInitializedAsync()
     {
@@ -248,8 +262,9 @@ else
             vehiculos = await db.Vehiculo
                 .AsNoTracking()
                 .Include(v => v.IdCategoriaNavigation)
-                .OrderBy(v => v.Matricula)
+                .OrderByDescending(v => v.IdVehiculo)
                 .ToListAsync();
+            paginaActualVehiculos = Math.Min(paginaActualVehiculos, TotalPaginasVehiculos);
         }
         catch (Exception)
         {
@@ -260,6 +275,12 @@ else
             cargando = false;
         }
     }
+
+    private void PaginaAnteriorVehiculos() =>
+        paginaActualVehiculos = Math.Max(1, paginaActualVehiculos - 1);
+
+    private void PaginaSiguienteVehiculos() =>
+        paginaActualVehiculos = Math.Min(TotalPaginasVehiculos, paginaActualVehiculos + 1);
 
     private void NuevoVehiculo()
     {
@@ -299,8 +320,7 @@ else
                 Marca = vehiculo.Marca,
                 Modelo = vehiculo.Modelo,
                 Anio = vehiculo.Anio,
-                Kilometraje = vehiculo.Kilometraje,
-                Estado = vehiculo.Estado
+                Kilometraje = vehiculo.Kilometraje
             };
 
             idVehiculoEdicion = id;
@@ -366,18 +386,6 @@ else
                 vehiculo.Kilometraje = formulario.Kilometraje;
 
 
-                bool tieneMantenimientoEnCurso = await db.Mantenimiento
-                   .AnyAsync(m => m.IdVehiculo == vehiculo.IdVehiculo
-                                             && m.Estado == "en_curso");
-
-                if (tieneMantenimientoEnCurso && formulario.Estado == "activo")
-                   {
-                     error = "No puedes activar este vehículo porque tiene un mantenimiento en curso. Finaliza el mantenimiento primero.";
-                     return;
-                   }
-
-                vehiculo.Estado = formulario.Estado;
-                
                 await db.SaveChangesAsync();
                 mensaje = "Vehículo actualizado correctamente.";
             }
@@ -480,7 +488,7 @@ else
     private sealed class FormularioVehiculo
     {
         [Required(ErrorMessage = "La matrícula es obligatoria.")]
-        [StringLength(15, ErrorMessage = "La matrícula no puede superar 15 caracteres.")]
+        [StringLength(7)]
         public string Matricula { get; set; } = string.Empty;
 
         [Range(1, int.MaxValue, ErrorMessage = "Selecciona una categoría.")]
@@ -499,9 +507,5 @@ else
 
         [Range(0, int.MaxValue, ErrorMessage = "El kilometraje no puede ser negativo.")]
         public int Kilometraje { get; set; }
-
-        [Required(ErrorMessage = "Selecciona un estado.")]
-        [StringLength(20)]
-        public string Estado { get; set; } = "activo";
     }
 }

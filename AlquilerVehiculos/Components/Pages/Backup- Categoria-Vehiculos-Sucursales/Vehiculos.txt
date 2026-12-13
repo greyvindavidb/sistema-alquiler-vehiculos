@@ -458,8 +458,6 @@ else
 
     private sealed class FormularioVehiculo
     {
-        [Required(ErrorMessage = "La matrícula es obligatoria.")]
-        [StringLength(15, ErrorMessage = "La matrícula no puede superar 15 caracteres.")]
         public string Matricula { get; set; } = string.Empty;
 
         [Range(1, int.MaxValue, ErrorMessage = "Selecciona una categoría.")]

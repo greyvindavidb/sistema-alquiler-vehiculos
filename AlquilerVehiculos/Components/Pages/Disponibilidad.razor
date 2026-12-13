@@ -4,6 +4,7 @@
 
 @using AlquilerVehiculos.Data
 @using AlquilerVehiculos.Models
+@using AlquilerVehiculos.Services
 @using Microsoft.EntityFrameworkCore
 @inject AlquilerDbContext Db
 
@@ -192,92 +193,11 @@
             return;
         }
 
-        // Convertir las fechas de la pantalla a DateTime.
         var inicio = FechaInicio.ToDateTime(TimeOnly.MinValue);
         var fin = FechaFin.ToDateTime(TimeOnly.MinValue);
 
-        // Obtener los vehículos activos de la categoría.
-        var vehiculos = await Db.Vehiculo
-            .AsNoTracking()
-            .Where(v => v.IdCategoria == IdCategoriaSeleccionada
-                     && v.Estado == "activo")
-            .ToListAsync();
-
-        // Obtener las reservas confirmadas que se cruzan con el período.
-        var reservas = await Db.Reserva
-            .AsNoTracking()
-            .Where(r => r.IdCategoria == IdCategoriaSeleccionada
-                     && r.Estado == "confirmada"
-                     && r.FechaInicio < fin
-                     && r.FechaFin > inicio
-                     && r.Contrato == null)
-            .Select(r => r.IdVehiculo)
-            .ToListAsync();
-
-        // Obtener los vehículos con contratos abiertos durante el período.
-        var contratos = await Db.Contrato
-            .AsNoTracking()
-            .Where(c => c.Estado == "abierto"
-                     && c.FechaInicio < fin
-                     && c.FechaFinPactada > inicio)
-            .Select(c => c.IdVehiculo)
-            .ToListAsync();
-
-        // Obtener los mantenimientos en curso.
-        var mantenimientos = await Db.Mantenimiento
-            .AsNoTracking()
-            .Where(m => m.Estado == "en_curso")
-            .Select(m => new
-            {
-                m.IdVehiculo,
-                m.FechaInicio,
-                m.FechaFin
-            })
-            .ToListAsync();
-
-        // Identificar los mantenimientos que se cruzan con el período.
-        var idsMantenimiento = mantenimientos
-            .Where(m =>
-                m.FechaInicio.ToDateTime(TimeOnly.MinValue) < fin
-                && (!m.FechaFin.HasValue
-                    || m.FechaFin.Value >= FechaInicio))
-            .Select(m => m.IdVehiculo)
-            .ToList();
-
-        // Unir los vehículos ocupados por reservas, contratos o mantenimiento.
-        var idsOcupados = reservas
-            .Where(id => id.HasValue)
-            .Select(id => id!.Value)
-            .Concat(contratos)
-            .Concat(idsMantenimiento)
-            .ToHashSet();
-
-        // Conservar solamente los vehículos que no están ocupados.
-        var libres = vehiculos
-            .Where(v => !idsOcupados.Contains(v.IdVehiculo))
-            .OrderBy(v => v.Marca)
-            .ThenBy(v => v.Modelo)
-            .ToList();
-
-        // Contar las reservas confirmadas que aún no tienen vehículo asignado.
-        var reservasSinVehiculo = await Db.Reserva
-            .AsNoTracking()
-            .CountAsync(r => r.IdCategoria == IdCategoriaSeleccionada
-                          && r.Estado == "confirmada"
-                          && r.IdVehiculo == null
-                          && r.Contrato == null
-                          && r.FechaInicio < fin
-                          && r.FechaFin > inicio);
-
-        // Las reservas sin vehículo también reducen la capacidad de la categoría.
-        var cantidadDisponible = Math.Max(
-            0,
-            libres.Count - reservasSinVehiculo
-        );
-
-        VehiculosDisponibles = libres
-            .Take(cantidadDisponible)
-            .ToList();
+        VehiculosDisponibles = await DisponibilidadVehiculosService.ObtenerDisponiblesAsync(
+            Db, IdCategoriaSeleccionada, inicio, fin);
 
         Consultado = true;
 
