@@ -132,6 +132,8 @@
                                 <label class="form-label fw-semibold">Fecha y hora de entrega</label>
                                 <InputDate @bind-Value="Formulario.FechaHora"
                                            Type="InputDateType.DateTimeLocal"
+                                           min="@FechaHoraMinima"
+                                           max="@FechaEntregaMaxima"
                                            class="form-control" />
                             </div>
 
@@ -277,6 +279,8 @@
                                 <label class="form-label fw-semibold">Fecha y hora de devolución</label>
                                 <InputDate @bind-Value="FormularioDevolucionDatos.FechaHora"
                                            Type="InputDateType.DateTimeLocal"
+                                           min="@FechaDevolucionMinima"
+                                           max="@FechaHoraMaxima"
                                            class="form-control" />
                             </div>
 
@@ -557,6 +561,31 @@
         Usuarios.FirstOrDefault(usuario => usuario.IdUsuario == IdUsuarioActual)?.NombreCompleto
         ?? "Usuario no disponible";
 
+    private string FechaHoraMinima =>
+        DateTime.Today.ToString("yyyy-MM-dd'T'HH:mm", CultureInfo.InvariantCulture);
+
+    private string? FechaEntregaMaxima =>
+        ContratosPendientes.FirstOrDefault(c => c.IdContrato == Formulario.IdContrato)?
+            .FechaFinPactada.ToString("yyyy-MM-dd'T'HH:mm", CultureInfo.InvariantCulture);
+
+    private DateTime? FechaEntregaRegistrada =>
+        Historial.FirstOrDefault(e =>
+            e.IdContrato == FormularioDevolucionDatos.IdContrato &&
+            e.Tipo == "entrega")?.FechaHora;
+
+    private string FechaDevolucionMinima
+    {
+        get
+        {
+            var fechaEntrega = FechaEntregaRegistrada ?? DateTime.Today;
+            return (fechaEntrega < DateTime.Today ? DateTime.Today : fechaEntrega)
+                .ToString("yyyy-MM-dd'T'HH:mm", CultureInfo.InvariantCulture);
+        }
+    }
+
+    private string FechaHoraMaxima =>
+        DateTime.Now.ToString("yyyy-MM-dd'T'HH:mm", CultureInfo.InvariantCulture);
+
     private List<EntregaDevolucionModel> HistorialFiltrado => Historial
         .Where(registro => registro.Tipo == TipoHistorialSeleccionado)
         .OrderByDescending(registro => registro.FechaHora)
@@ -772,6 +801,12 @@
                 return;
             }
 
+            if (Formulario.FechaHora.Date < DateTime.Today)
+            {
+                MensajeError = "La fecha de entrega no puede ser anterior a hoy.";
+                return;
+            }
+
             if (Formulario.FechaHora < contrato.FechaInicio)
             {
                 MensajeError = "La fecha de entrega no puede ser anterior al inicio del contrato.";
@@ -895,6 +930,12 @@
             if (yaTieneDevolucion)
             {
                 MensajeError = "Este contrato ya tiene una devolución registrada.";
+                return;
+            }
+
+            if (FormularioDevolucionDatos.FechaHora.Date < DateTime.Today)
+            {
+                MensajeError = "La fecha de devolución no puede ser anterior a hoy.";
                 return;
             }
 

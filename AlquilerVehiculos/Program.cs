@@ -18,6 +18,7 @@ using Microsoft.EntityFrameworkCore;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
+builder.Services.AddScoped<UsuarioSessionContextInterceptor>();
 builder.Services.AddDbContext<AlquilerDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("AlquilerDb")));
 
@@ -73,18 +74,18 @@ builder.Services.AddRateLimiter(options =>
             AutoReplenishment = true
         }));
 });
-builder.Services.AddDbContextFactory<AlquilerDbContext>(
-    options => options.UseSqlServer(
-        builder.Configuration.GetConnectionString("AlquilerDb")),
-    ServiceLifetime.Scoped);
-
-
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
-builder.Services.AddDbContextFactory<AlquilerDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("AlquilerDb")));
+builder.Services.AddDbContextFactory<AlquilerDbContext>(
+    (services, options) =>
+    {
+        options.UseSqlServer(builder.Configuration.GetConnectionString("AlquilerDb"));
+        options.AddInterceptors(
+            services.GetRequiredService<UsuarioSessionContextInterceptor>());
+    },
+    ServiceLifetime.Scoped);
 
 builder.Services.AddScoped<MultaService>();
 

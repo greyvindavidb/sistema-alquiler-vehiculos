@@ -176,7 +176,7 @@ public partial class AlquilerDbContext : DbContext
         {
             entity.HasKey(e => e.IdContrato);
 
-            entity.ToTable("contrato");
+            entity.ToTable("contrato", tb => tb.HasTrigger("trg_auditoria_contrato"));
 
             entity.HasIndex(e => e.IdCliente, "IX_contrato_cliente");
 
@@ -556,7 +556,7 @@ public partial class AlquilerDbContext : DbContext
         {
             entity.HasKey(e => e.IdTarifa);
 
-            entity.ToTable("tarifa");
+            entity.ToTable("tarifa", tb => tb.HasTrigger("trg_auditoria_tarifa"));
 
             entity.HasIndex(e => e.IdCategoria, "UX_tarifa_activa_por_categoria")
                 .IsUnique()
@@ -604,7 +604,7 @@ public partial class AlquilerDbContext : DbContext
         {
             entity.HasKey(e => e.IdUsuario);
 
-            entity.ToTable("usuario");
+            entity.ToTable("usuario", tb => tb.HasTrigger("trg_auditoria_usuario"));
 
             entity.HasIndex(e => e.NombreUsuario, "UQ_usuario_nombre").IsUnique();
 

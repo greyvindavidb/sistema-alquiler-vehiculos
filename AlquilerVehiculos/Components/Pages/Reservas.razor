@@ -8,6 +8,7 @@
 @using AlquilerVehiculos.Data
 @using Microsoft.AspNetCore.Components.Authorization
 @using System.Security.Claims
+@using System.Globalization
 
 @inject AlquilerDbContext Db
 
@@ -76,12 +77,14 @@
                     <div class="col-12 col-md-6 col-lg-3">
                         <label class="form-label fw-semibold">Fecha de inicio</label>
                         <InputDate class="form-control"
+                                   min="@FechaMinima"
                                    @bind-Value="fechaInicioConsulta" />
                     </div>
 
                     <div class="col-12 col-md-6 col-lg-3">
                         <label class="form-label fw-semibold">Fecha de fin</label>
                         <InputDate class="form-control"
+                                   min="@FechaFinConsultaMinima"
                                    @bind-Value="fechaFinConsulta" />
                     </div>
 
@@ -306,6 +309,7 @@
                                     Fecha de inicio <span class="text-danger">*</span>
                                 </label>
                                 <InputDate class="form-control"
+                                           min="@FechaMinima"
                                            @bind-Value="formulario.FechaInicio"
                                            @bind-Value:after="ActualizarVehiculosDisponiblesAsync" />
                             </div>
@@ -316,6 +320,7 @@
                                     Fecha de finalización <span class="text-danger">*</span>
                                 </label>
                                 <InputDate class="form-control"
+                                           min="@FechaFinMinima"
                                            @bind-Value="formulario.FechaFin"
                                            @bind-Value:after="ActualizarVehiculosDisponiblesAsync" />
                             </div>
@@ -573,6 +578,15 @@
     private int idCategoriaConsulta;
     private DateTime fechaInicioConsulta = DateTime.Today;
     private DateTime fechaFinConsulta = DateTime.Today.AddDays(1);
+    private string FechaMinima => DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private string FechaFinMinima => (formulario.FechaInicio.Date < DateTime.Today
+        ? DateTime.Today
+        : formulario.FechaInicio.Date.AddDays(1))
+        .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private string FechaFinConsultaMinima => (fechaInicioConsulta.Date < DateTime.Today
+        ? DateTime.Today
+        : fechaInicioConsulta.Date.AddDays(1))
+        .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private List<Vehiculo> vehiculosConsulta = new();
     private bool consultaRealizada;
@@ -818,6 +832,12 @@
             return;
         }
 
+        if (fechaInicioConsulta.Date < DateTime.Today)
+        {
+            mensajeDisponibilidad = "La fecha de inicio no puede ser anterior a hoy.";
+            return;
+        }
+
         vehiculosConsulta = await ObtenerVehiculosDisponiblesAsync(
             idCategoriaConsulta,
             fechaInicioConsulta,
@@ -861,6 +881,14 @@
             {
                 await MostrarMensajeAsync(
                     "La fecha de finalización debe ser posterior a la fecha de inicio.",
+                    true);
+                return;
+            }
+
+            if (formulario.FechaInicio.Date < DateTime.Today)
+            {
+                await MostrarMensajeAsync(
+                    "La fecha de inicio no puede ser anterior a hoy.",
                     true);
                 return;
             }
