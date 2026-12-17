@@ -151,12 +151,14 @@
                         <div class="col-12 col-lg-6">
                             <label class="form-label fw-semibold" for="inicio">Fecha y hora de inicio *</label>
                             <InputDate id="inicio" class="form-control" Type="InputDateType.DateTimeLocal"
+                                       min="@FechaHoraMinima"
                                        @bind-Value="formulario.FechaInicio"
                                        @bind-Value:after="ActualizarDisponibilidadAsync" />
                         </div>
                         <div class="col-12 col-lg-6">
                             <label class="form-label fw-semibold" for="fin">Fecha y hora de fin pactada *</label>
                             <InputDate id="fin" class="form-control" Type="InputDateType.DateTimeLocal"
+                                       min="@FechaFinMinima"
                                        @bind-Value="formulario.FechaFinPactada"
                                        @bind-Value:after="ActualizarDisponibilidadAsync" />
                         </div>
@@ -296,6 +298,17 @@
     private bool cargando = true;
     private bool guardando;
     private bool mensajeError;
+
+    private string FechaHoraMinima => DateTime.Today.ToString("yyyy-MM-dd'T'HH:mm", CultureInfo.InvariantCulture);
+    private string FechaFinMinima
+    {
+        get
+        {
+            var fechaInicio = formulario.FechaInicio ?? DateTime.Today;
+            return (fechaInicio < DateTime.Today ? DateTime.Today : fechaInicio)
+                .ToString("yyyy-MM-dd'T'HH:mm", CultureInfo.InvariantCulture);
+        }
+    }
     private string? mensaje;
 
     private int DiasPactados => formulario.FechaInicio.HasValue && formulario.FechaFinPactada.HasValue &&
@@ -518,6 +531,11 @@
             formulario.FechaFinPactada.Value <= formulario.FechaInicio.Value)
         {
             MostrarMensaje("La fecha de fin debe ser posterior a la fecha de inicio.", true);
+            return;
+        }
+        if (formulario.FechaInicio.Value.Date < DateTime.Today)
+        {
+            MostrarMensaje("La fecha de inicio no puede ser anterior a hoy.", true);
             return;
         }
 
